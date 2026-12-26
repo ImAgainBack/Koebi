@@ -21,6 +21,7 @@ use crate::swatch::{Swatch, SwatchId, Swatches};
 use crate::value::Value;
 
 mod groups;
+mod target;
 
 use groups::{can_add_group, check_inside, check_placement, in_group};
 
@@ -165,24 +166,13 @@ pub enum Edit {
 }
 
 impl Edit {
-    /// What the edit changes, for merging the edits of a continuous gesture: two edits with the
-    /// same target set the same thing, and only the first one's inverse matters.
-    pub(crate) fn target(&self) -> Option<(u8, u64, usize)> {
-        match self {
-            Self::SetInput { node, index, .. } => Some((0, node.0, *index)),
-            Self::SetSettings { node, .. } => Some((1, node.0, 0)),
-            Self::Rename { node, .. } => Some((2, node.0, 0)),
-            Self::Move { node, .. } => Some((3, node.0, 0)),
-            Self::SetCollection(collection) => Some((4, collection.id.0, 0)),
-            Self::Select(_) => Some((5, 0, 0)),
-            Self::SetMode(_) => Some((6, 0, 0)),
-            Self::Mute { node, .. } => Some((7, node.0, 0)),
-            Self::SetSetup(_) => Some((8, 0, 0)),
-            Self::SetSwatch(swatch) => Some((9, swatch.id.0, 0)),
-            Self::ShowUnused { node, .. } => Some((10, node.0, 0)),
-            Self::RenameGroup { id, .. } => Some((11, id.0, 0)),
-            _ => None,
-        }
+    /// `edit`, applied to the graph at `path` (ADR 0036): itself for the top graph's empty path,
+    /// else wrapped in the [`Edit::InGroup`] edits that reach it.
+    pub fn within(path: &[GroupId], edit: Self) -> Self {
+        path.iter().rev().fold(edit, |edit, &id| Self::InGroup {
+            id,
+            edit: Box::new(edit),
+        })
     }
 
     /// Whether the edit changes the document's outline: the nodes and links that exist, their
