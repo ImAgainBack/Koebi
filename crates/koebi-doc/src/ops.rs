@@ -9,6 +9,7 @@
 
 mod clusters;
 mod copies;
+mod groups;
 mod instances;
 mod links;
 mod masks;
@@ -31,7 +32,7 @@ use crate::document::Document;
 use crate::edit::{Edit, EditError, PlacedLink};
 use crate::eval::Evaluator;
 use crate::graph::{
-    Graph, KindRef, Link, LinkId, LinkStatus, MergeEntry, NodeId, Settings, SocketRef,
+    Graph, GroupId, KindRef, Link, LinkId, LinkStatus, MergeEntry, NodeId, Settings, SocketRef,
 };
 use crate::kind::NodeKind;
 use crate::kinds::{
@@ -48,6 +49,7 @@ pub use clusters::{Deviation, customization, is_customized, reset_to_automatic};
 pub use copies::{
     COPY_STEP, CopiedObjects, ObjectCopy, copy_objects, duplicate, duplicate_linked, paste_objects,
 };
+pub use groups::{can_group, group_nodes, ungroup_nodes};
 pub use instances::{
     Copies, can_make_single, copies, instances_of, make_single, set_copies, set_source, source_of,
 };
@@ -106,6 +108,15 @@ pub enum OpError {
     NoSwatch(crate::swatch::SwatchId),
     /// The node holds as many items of a list as can be told apart.
     Full(NodeId),
+    /// None of the nodes can go into a node group ([`can_group`]).
+    NothingToGroup,
+    /// None of the nodes uses a node group.
+    NothingToUngroup,
+    /// The node group defines node groups of its own, which ungrouping cannot move out.
+    NestedGroups(GroupId),
+    /// The document would not draw the same after the operation: a link would change its
+    /// conversion or its validity, or a value would be lost.
+    Inexact,
     /// An edit failed.
     Edit(EditError),
 }
