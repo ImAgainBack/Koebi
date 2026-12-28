@@ -1,8 +1,9 @@
 //! Deleting the Node Graph's nodes (#405), X or Delete through the application's keymap: the
-//! selected nodes in one step that undo brings back, their links with them, the selection left
-//! without them, their points and their marks; an object with what only it uses; the document's
-//! output, its pages and their stacks kept, which the Info editor says; what deletes nothing (no
-//! selection, a field typed into, another editor's gesture).
+//! selected nodes alone in one step that undo brings back, their links with them, the selection
+//! left without them, their points and their marks; an object alone, what fed it staying
+//! (#516), or with what only it uses through Ctrl+X; the document's output, its pages and their
+//! stacks kept, which the Info editor says; what deletes nothing (no selection, a field typed
+//! into, another editor's gesture).
 
 use koebi_core::input::Key;
 use koebi_doc::kinds::{self, path_object};
@@ -11,7 +12,7 @@ use koebi_doc::{NodeId, SocketRef, ops};
 
 use super::edit::field;
 use super::linking::{LAYERS, VALUE, numbers};
-use super::{Harness, document};
+use super::{Harness, PRIMARY, document};
 use crate::operations::Outcome;
 
 /// What the Info editor says of the nodes a deletion keeps.
@@ -62,11 +63,23 @@ fn x_deletes_the_selected_nodes_and_their_links_in_one_step_that_undo_brings_bac
     );
 }
 
+// Issue #516: X deleted what fed an object with it.
 #[test]
-fn delete_takes_an_object_with_what_only_it_uses() {
+fn delete_leaves_what_fed_an_object_and_ctrl_x_takes_what_only_it_uses() {
     let (document, rectangle, number, _) = document();
     let mut harness = Harness::wiring(document);
-    // Its paints, as the new shape has them: what only it uses.
+    // What feeds it, as the new shape has it: its geometry, its paints and its transform; and
+    // the number linked into its paints.
+    let fed = {
+        let graph = harness.session.document().graph();
+        let into = graph
+            .links_of(rectangle)
+            .filter(|link| link.to.node == rectangle);
+        let from = into
+            .map(|link| link.from.node)
+            .filter(|&node| node != number);
+        from.collect::<Vec<_>>()
+    };
     let paints = {
         let graph = harness.session.document().graph();
         let into = graph.links_into(SocketRef::new(rectangle, path_object::PAINTS.index()));
@@ -77,18 +90,39 @@ fn delete_takes_an_object_with_what_only_it_uses() {
         from.collect::<Vec<_>>()
     };
     assert_ne!(paints, []);
+    assert!(paints.iter().all(|paint| fed.contains(paint)), "{fed:?}");
     harness.click_on(harness.header(rectangle));
     assert_ne!(harness.selection().objects(), []);
+    // X: the object alone; what fed it stays, unlinked from it.
     assert_eq!(harness.press_running(Key::Delete), [Outcome::Done(None)]);
-    assert!(!harness.has(rectangle));
-    assert!(
-        paints.iter().all(|&paint| !harness.has(paint)),
-        "{paints:?}"
-    );
+    assert!(!harness.has(rectangle) && harness.has(number));
+    assert!(fed.iter().all(|&node| harness.has(node)), "{fed:?}");
     // Its object gone from the selection with its node.
     assert_eq!(harness.selection().nodes(), []);
     assert_eq!(harness.selection().objects(), []);
     assert_eq!(harness.last_step().as_deref(), Some("Delete"));
+    // Ctrl+X: with what only it used, in one step that undo brings back.
+    assert_eq!(harness.session.undo(), Ok(true));
+    assert!(harness.has(rectangle));
+    harness.frame();
+    harness.click_on(harness.header(rectangle));
+    let steps = harness.steps().len();
+    assert_eq!(
+        harness.chord_running(PRIMARY, Key::X),
+        [Outcome::Done(None)]
+    );
+    // The number, which fed only it, goes too.
+    assert!(!harness.has(rectangle) && !harness.has(number));
+    assert!(
+        paints.iter().all(|&paint| !harness.has(paint)),
+        "{paints:?}"
+    );
+    assert_eq!(harness.selection().nodes(), []);
+    assert_eq!(harness.steps().len(), steps + 1);
+    assert_eq!(harness.last_step().as_deref(), Some("Delete with Inputs"));
+    assert_eq!(harness.session.undo(), Ok(true));
+    assert!(harness.has(rectangle));
+    assert!(paints.iter().all(|&paint| harness.has(paint)), "{paints:?}");
 }
 
 #[test]
@@ -165,6 +199,7 @@ fn nothing_selected_a_field_typed_into_or_another_editor_s_gesture_delete_nothin
     let steps = harness.steps().len();
     // Nothing selected: nothing to run.
     assert_eq!(harness.press_running(Key::X), []);
+    assert_eq!(harness.chord_running(PRIMARY, Key::X), []);
     // Another editor's gesture: it waits.
     harness.click_on(harness.header(c));
     let steps_selected = harness.steps().len();
@@ -174,6 +209,7 @@ fn nothing_selected_a_field_typed_into_or_another_editor_s_gesture_delete_nothin
         .begin(Owner(1), "Other")
         .expect("no gesture runs");
     assert_eq!(harness.press_running(Key::X), []);
+    assert_eq!(harness.chord_running(PRIMARY, Key::X), []);
     harness.session.cancel(Owner(1));
     assert!(harness.has(c));
     // A field typed into keeps its keys: X is a letter there.
@@ -181,6 +217,7 @@ fn nothing_selected_a_field_typed_into_or_another_editor_s_gesture_delete_nothin
     harness.click_widget(field(c, VALUE));
     assert_eq!(harness.press_running(Key::X), []);
     assert_eq!(harness.press_running(Key::Delete), []);
+    assert_eq!(harness.chord_running(PRIMARY, Key::X), []);
     assert!(harness.has(c));
     harness.press(Key::Escape);
     assert_eq!(harness.steps().len(), steps_selected);
