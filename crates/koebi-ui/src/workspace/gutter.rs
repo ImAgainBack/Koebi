@@ -80,16 +80,13 @@ impl Ui<'_> {
                     before: Box::new(workspace.clone()),
                 });
             }
-            // The same two areas: the line itself moves while it is dragged.
+            // The same two areas: the line itself moved with the pointer, before the areas
+            // were laid out ([`Ui::workspace`]), including the last movement of a release.
             let resizing = matches!(
                 &view.operation,
                 Some(Operation::Resize { segment: held, .. })
                     if held.before == segment.before && held.after == segment.after
             );
-            // The release may come with a last movement.
-            if resizing && (response.held || response.released) {
-                self.resize(view, workspace, frame, style);
-            }
             if resizing && response.released {
                 view.operation = None;
             }
@@ -128,8 +125,9 @@ impl Ui<'_> {
     }
 
     /// Moves the line of the resize in progress with the pointer: ten times slower with Shift,
-    /// snapped with Ctrl, within the minimum sizes.
-    fn resize(
+    /// snapped with Ctrl, within the minimum sizes. A resize whose gutter no longer holds the
+    /// pointer ends where its line is.
+    pub(super) fn resize(
         &mut self,
         view: &mut WorkspaceView,
         workspace: &mut Workspace,
@@ -137,6 +135,7 @@ impl Ui<'_> {
         style: &WorkspaceStyle,
     ) {
         let Some(Operation::Resize {
+            segment,
             line,
             position,
             last,
@@ -145,6 +144,12 @@ impl Ui<'_> {
         else {
             return;
         };
+        // The gutter holds the pointer until the end of the frame that releases it. A frame
+        // drawn without the workspace frees it: the line must not follow a button that is up.
+        if self.state.active() != Some(gutter_id(segment)) {
+            view.operation = None;
+            return;
+        }
         let Some(pointer) = self.pointer() else {
             return;
         };
