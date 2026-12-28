@@ -20,6 +20,12 @@ that Japanese shows whatever the style's font (the interface's Japanese translat
 text in the gallery). Korean and Chinese come from the system's fonts when it has them
 (`koebi_text::system`).
 
+They hold 3 826 of the full fonts' 16 732 characters
+([ADR 0040](../../../docs/adr/0040-embedded-japanese-fonts-without-rare-kanji.md)): kana, symbols
+and the common kanji of JIS X 0208 level 1, plus every character of the sources and translations.
+When `the_embedded_fonts_draw_every_translation` fails, a translation uses another one: make the
+fonts again with [`subset.py`](subset.py), from the full fonts.
+
 `koebi-text` embeds them with `include_bytes!` (`src/fonts.rs`); the design tokens refer to the
 family as `NotoSans`. To add a weight, copy the static instance next to these files, list it
 here, and register it in `Fonts::with_embedded`.

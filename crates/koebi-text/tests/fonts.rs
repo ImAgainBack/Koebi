@@ -549,6 +549,25 @@ fn characters_a_font_lacks_come_from_its_fallbacks() {
 }
 
 #[test]
+fn the_embedded_fonts_draw_every_translation() {
+    // Noto Sans JP is embedded without its rare kanji (ADR 0040): a translation that uses one
+    // needs the fonts made again (`fonts/README.md`).
+    let fonts = Fonts::with_embedded();
+    let regular = fonts.select(embedded::NOTO_SANS, 400).unwrap();
+    let medium = fonts.select(embedded::NOTO_SANS, 500).unwrap();
+    let catalogs = [
+        include_str!("../../koebi-i18n/locales/fr.po"),
+        include_str!("../../koebi-i18n/locales/ja.po"),
+    ];
+    for c in catalogs.iter().flat_map(|catalog| catalog.chars()) {
+        if !c.is_control() {
+            assert_ne!(fonts.glyph_for(regular, c).1, GlyphId::NOTDEF, "{c}");
+            assert_ne!(fonts.glyph_for(medium, c).1, GlyphId::NOTDEF, "{c}");
+        }
+    }
+}
+
+#[test]
 fn japanese_lines_break_between_characters() {
     let fonts = Fonts::with_embedded();
     let style = style(&fonts, 400, 16.0);
