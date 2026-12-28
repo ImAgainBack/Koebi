@@ -5,7 +5,7 @@
 | Windows | 10, x86-64 | driver loader (`vulkan-1.dll`) | SDL3, static | zip with `koebi.exe` |
 | Linux | glibc distro, X11 or Wayland, x86-64 | system loader (`libvulkan.so.1`) | SDL3, static | tar.gz |
 | macOS | 11, Apple silicon or Intel | MoltenVK (bundled) | SDL3, static | `Koebi.app` (universal) |
-| Android | 8.0 (API 26), arm64 and x86-64 | system loader | SDL3 (`libSDL3.so`) + `KoebiActivity` | APK |
+| Android | 8.0 (API 26), arm64 (x86-64 in debug builds) | system loader | SDL3 (`libSDL3.so`) + `KoebiActivity` | APK |
 | iOS | 15.0, arm64 | MoltenVK (static) | SDL3, static | `Koebi.app` |
 
 ## Desktop
@@ -95,7 +95,7 @@ cargo install cargo-ndk --locked
 export ANDROID_HOME=~/Android/Sdk
 export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/<version>
 cargo xtask android                 # debug APK for arm64-v8a and x86_64
-cargo xtask android --release       # release APK
+cargo xtask android --release       # release APK for arm64-v8a (--abi adds others)
 adb install -r platform/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -103,7 +103,9 @@ How it fits together:
 
 - `cargo xtask android` builds `libkoebi.so` (the `koebi` library as a `cdylib`) and
   `libSDL3.so` per ABI with cargo-ndk, copies them into `app/src/main/jniLibs/`, copies SDL's
-  Java glue from the locked `sdl3-src` crate, then runs Gradle.
+  Java glue from the locked `sdl3-src` crate, then runs Gradle, which strips the libraries with
+  the NDK of `ANDROID_NDK_HOME`. The unstripped ones stay in `app/src/main/jniLibs/`: keep them
+  to read a crash.
 - SDL is compiled by CMake through `platform/android/cmake/android.toolchain.cmake`, which
   fixes the processor names `sdl3-sys` passes and delegates to the NDK. xtask selects it with
   `TARGET_CMAKE_TOOLCHAIN_FILE`; set that variable yourself when you run `cargo ndk` directly.

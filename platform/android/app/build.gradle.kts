@@ -17,6 +17,9 @@ val releaseKeystore: String? = System.getenv("KOEBI_ANDROID_KEYSTORE")
 android {
     namespace = "io.github.kolosta.koebi"
     compileSdk = 36
+    // The NDK cargo-ndk builds with. Without one, the plugin packages the native libraries with
+    // their debug information.
+    System.getenv("ANDROID_NDK_HOME")?.let { ndkPath = it }
 
     defaultConfig {
         applicationId = "io.github.kolosta.koebi"

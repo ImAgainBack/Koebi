@@ -20,9 +20,14 @@ pub(crate) struct Options {
     pub(crate) gradle: bool,
 }
 
-/// Devices (`arm64-v8a`) and emulators on x86-64 hosts (`x86_64`).
-pub(crate) fn default_abis() -> Vec<String> {
-    vec!["arm64-v8a".into(), "x86_64".into()]
+/// Devices (`arm64-v8a`), and in debug builds emulators on x86-64 hosts (`x86_64`): each ABI
+/// adds a whole copy of the application to the APK.
+pub(crate) fn default_abis(release: bool) -> Vec<String> {
+    let mut abis = vec!["arm64-v8a".into()];
+    if !release {
+        abis.push("x86_64".into());
+    }
+    abis
 }
 
 fn triple(abi: &str) -> Result<&'static str> {
@@ -229,6 +234,12 @@ mod tests {
     fn sdl_library_is_absent_without_a_build() {
         let profile = Profile::new("empty");
         assert_eq!(sdl_library(&profile.0), None);
+    }
+
+    #[test]
+    fn release_builds_leave_the_emulator_out() {
+        assert_eq!(default_abis(true), ["arm64-v8a"]);
+        assert_eq!(default_abis(false), ["arm64-v8a", "x86_64"]);
     }
 
     #[test]

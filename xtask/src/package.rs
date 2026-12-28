@@ -103,7 +103,13 @@ pub(crate) fn run(target: Option<&str>, universal: bool) -> Result<()> {
 /// Builds the release binary for `target` and returns its path.
 fn build(target: &str) -> Result<PathBuf> {
     util::step(&format!("release build for {target}"));
-    util::run(util::cargo().args([
+    let mut cargo = util::cargo();
+    // On Linux the debug information lies in the executable itself: the archive goes without.
+    // Function names stay, for backtraces.
+    if target.contains("linux") {
+        cargo.env("CARGO_PROFILE_RELEASE_STRIP", "debuginfo");
+    }
+    util::run(cargo.args([
         "build",
         "--release",
         "--locked",

@@ -119,9 +119,10 @@ fn dispatch(args: &[String]) -> Result<()> {
         "install-desktop" => desktop::install(has("--release")),
         "android" => android::run(&android::Options {
             release: has("--release"),
-            abis: value("--abi").map_or_else(android::default_abis, |list| {
-                list.split(',').map(str::to_owned).collect()
-            }),
+            abis: value("--abi").map_or_else(
+                || android::default_abis(has("--release")),
+                |list| list.split(',').map(str::to_owned).collect(),
+            ),
             gradle: !has("--no-gradle"),
         }),
         "ios" => ios::run(&ios::Options {
