@@ -166,7 +166,7 @@ fn tab_edits_the_selected_paths_and_clicks_pick_their_points_and_handles() {
     tab(&mut harness);
     assert_eq!(harness.session.mode(), Mode::Edit);
     // The Select tool works in Edit mode too.
-    let current = tools::current(&harness.session).map(tools::Tool::id);
+    let current = tools::current(&harness.session, harness.capabilities).map(tools::Tool::id);
     assert_eq!(current, Some("select"));
     // A click on the middle point selects it alone and active.
     click_on(&mut harness, POINTS[1]);

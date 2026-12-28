@@ -76,6 +76,16 @@ its identity:
   - What a module pins shows disabled, saying why: the unit system and the color mode in
     *Properties › Document*. A pin holds while the document has the module's value: a file
     that holds another (written by another version, say) can still be brought back to it.
+  - What a module turns off is not offered, rather than refused once chosen; the core reads
+    each flag where it offers the feature:
+    - without its pages, a Viewport draws the pages' frames but no names, so no Page menu,
+      drag, rename or *New Page*; an Outliner's page row opens no menu and keeps its name;
+    - without the core's Add items, the Add menu is empty: Shift+A opens nothing and the
+      canvas menu's *Add ▸* is dimmed;
+    - a mode it leaves out is neither in the mode dropdown nor reached by Tab or Shift+Tab;
+      Object mode always is;
+    - a tool it leaves out has no palette button, its key chooses nothing, and the Add menu's
+      *Free* item that chooses it goes too.
 - **External modules** (dynamic libraries) are not part of this decision: Rust has no stable ABI.
   They will need their own ADR when wanted.
 - **IOF and Typographie** arrive as empty modules:
@@ -83,8 +93,8 @@ its identity:
   - a workspace preset;
   - a default page: A4 landscape in millimetres for IOF, a 1000 × 1000 em square in points
     for Typographie;
-  - the capabilities that frame them: the CMYK color mode pinned for IOF; no pages for
-    Typographie.
+  - the capabilities that frame them: the CMYK color mode pinned for IOF; for Typographie,
+    its one page, the em square, managed by the module.
 
   Their real content comes in their own issues. Carto's symbol catalogue (124 ISOM elements,
   30 print layers with their CMYK values), its theme tools and its symbol viewer are recorded

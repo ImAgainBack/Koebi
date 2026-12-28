@@ -128,6 +128,24 @@ pub(super) struct Pages {
     resizing: bool,
 }
 
+impl Pages {
+    /// Closes what the names offer, ending their gestures as closing them would: a drag put
+    /// back, the custom size kept. Nothing is laid out.
+    fn close(&mut self, session: &mut Session, owner: Owner) {
+        if matches!(self.drag.take(), Some(Drag::Moving { .. })) {
+            session.cancel(owner);
+        }
+        if core::mem::take(&mut self.resizing) {
+            session.commit(owner);
+        }
+        self.menu.close();
+        self.custom.close();
+        (self.menu_page, self.custom_page, self.renaming) = (None, None, None);
+        self.laid.clear();
+        self.names.clear();
+    }
+}
+
 #[cfg(test)]
 impl Pages {
     /// Whether the Page menu is open.
@@ -239,6 +257,11 @@ pub(super) fn show(
     idle: bool,
 ) -> Option<Defined> {
     let owner = tools::owner(shown.editor);
+    // The document's module manages its pages: no names, nothing they offer.
+    if !shown.capabilities.has_pages {
+        view.pages.close(shown.session, owner);
+        return None;
+    }
     layout(
         ui,
         area,

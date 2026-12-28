@@ -22,6 +22,7 @@ mod extrude;
 mod line_mark_paste;
 mod line_mark_transforms;
 mod line_marks;
+mod modules;
 mod object_copies;
 mod object_keys;
 mod picking;
@@ -167,6 +168,8 @@ struct Harness {
     /// The eyedropper's session, as the window's content keeps it: the viewport picks for it
     /// as the window's editors do.
     picking: Picking,
+    /// What the document's module offers: the core's unless a test says otherwise.
+    capabilities: Capabilities,
 }
 
 impl Harness {
@@ -199,6 +202,7 @@ impl Harness {
             chosen: None,
             said: None,
             picking: Picking::default(),
+            capabilities: Capabilities::CORE,
         };
         // The first frame frames the page and lays out the zones the keymap reads.
         harness.frame();
@@ -262,6 +266,7 @@ impl Harness {
                 window: self.rect,
                 views: &mut self.views,
                 picking: &mut self.picking,
+                capabilities: self.capabilities,
             };
             let chosen = show(
                 &mut ui,
@@ -430,7 +435,7 @@ fn the_canvas_takes_the_keys_of_the_mode_and_the_rulers_do_not() {
         harness.frame();
         harness.state.chain_at(Some(canvas), &mut harness.chain);
         // The tool in use, when the mode has tools, lies inside the mode.
-        let tool = tools::current(&harness.session).map(Tool::context);
+        let tool = tools::current(&harness.session, harness.capabilities).map(Tool::context);
         let expected: Vec<Context> = tool
             .into_iter()
             .chain([mode_context(mode), VIEWPORT])
@@ -989,7 +994,7 @@ fn steady_frames_of_a_viewport_allocate_nothing() {
     harness.move_to(Vec2::new(300.0, 200.0));
     check(&mut harness, "the Shape tool over the canvas");
     let style = harness.style().palette;
-    let (_, button) = palette::buttons(harness.area(), Mode::Object, style)
+    let (_, button) = palette::buttons(harness.area(), (Mode::Object, harness.capabilities), style)
         .nth(2)
         .expect("the Shape tool's button");
     click_at(&mut harness, button.center(), MouseButton::Right);
@@ -1325,7 +1330,11 @@ fn the_add_menu_adds_shapes_and_curves_at_the_2d_cursor() {
         ["Add Bézier circle"]
     );
     // Over the palette, Shift+A opens nothing.
-    let palette = palette::rect(harness.area(), Mode::Object, harness.style().palette);
+    let palette = palette::rect(
+        harness.area(),
+        (Mode::Object, harness.capabilities),
+        harness.style().palette,
+    );
     harness.move_to(palette.center());
     harness.frame();
     harness.hold(Modifiers::LEFT_SHIFT);
@@ -1484,9 +1493,13 @@ fn a_click_selects_the_object_under_the_pointer_and_every_viewport_shows_it() {
     harness.frame();
     assert!(harness.session.selection().is_empty());
     // A click on the palette chooses its tool and selects nothing.
-    let (_, select) = palette::buttons(harness.area(), Mode::Object, harness.style().palette)
-        .next()
-        .expect("the Select tool's button");
+    let (_, select) = palette::buttons(
+        harness.area(),
+        (Mode::Object, harness.capabilities),
+        harness.style().palette,
+    )
+    .next()
+    .expect("the Select tool's button");
     harness.move_to(select.center());
     harness.button(MouseButton::Left, true);
     harness.button(MouseButton::Left, false);
@@ -1706,7 +1719,7 @@ fn the_cursor_tool_places_the_cursor_where_pressed_and_r_turns_it() {
     harness.press(Key::E);
     harness.frame();
     assert_eq!(
-        tools::current(&harness.session).map(Tool::id),
+        tools::current(&harness.session, harness.capabilities).map(Tool::id),
         Some("cursor")
     );
     assert!(!harness.session.context().cursor.placed);
@@ -1767,7 +1780,7 @@ fn the_cursor_tool_places_the_cursor_where_pressed_and_r_turns_it() {
 fn shift_and_the_right_button_place_the_cursor_under_any_tool() {
     let mut harness = Harness::new();
     assert_eq!(
-        tools::current(&harness.session).map(Tool::id),
+        tools::current(&harness.session, harness.capabilities).map(Tool::id),
         Some("select")
     );
     let at = harness.area().center() + Vec2::new(-60.0, 25.0);
@@ -2603,7 +2616,7 @@ fn the_shape_tool_draws_a_rectangle_by_a_drag_in_the_default_style_as_one_step()
     harness.press(Key::B);
     harness.frame();
     assert_eq!(
-        tools::current(&harness.session).map(Tool::id),
+        tools::current(&harness.session, harness.capabilities).map(Tool::id),
         Some("shape")
     );
     // The pointer over the canvas shows a crosshair and the rectangle; over the palette, the
@@ -2613,9 +2626,13 @@ fn the_shape_tool_draws_a_rectangle_by_a_drag_in_the_default_style_as_one_step()
         harness.state.cursor(),
         CursorShape::Draw(DrawGlyph::Rectangle)
     );
-    let (_, button) = palette::buttons(harness.area(), Mode::Object, harness.style().palette)
-        .next()
-        .expect("a tool");
+    let (_, button) = palette::buttons(
+        harness.area(),
+        (Mode::Object, harness.capabilities),
+        harness.style().palette,
+    )
+    .next()
+    .expect("a tool");
     harness.move_to(button.center());
     harness.frame();
     harness.frame();
@@ -2752,9 +2769,10 @@ fn a_right_click_on_the_shape_tool_lists_its_variants() {
 
     let mut harness = Harness::new();
     let style = harness.style().palette;
-    let (tool, button) = palette::buttons(harness.area(), Mode::Object, style)
-        .nth(2)
-        .expect("the Shape tool's button");
+    let (tool, button) =
+        palette::buttons(harness.area(), (Mode::Object, harness.capabilities), style)
+            .nth(2)
+            .expect("the Shape tool's button");
     assert_eq!(tool.id(), "shape");
     click_at(&mut harness, button.center(), MouseButton::Right);
     assert!(harness.view.palette.is_menu_open());
@@ -2776,7 +2794,7 @@ fn a_right_click_on_the_shape_tool_lists_its_variants() {
     let variant = tools::variant_of(&tools::shape::SHAPE_TOOL, &harness.session);
     assert_eq!(variant.map(|variant| variant.id), Some("ellipse"));
     assert_eq!(
-        tools::current(&harness.session).map(Tool::id),
+        tools::current(&harness.session, harness.capabilities).map(Tool::id),
         Some("shape")
     );
     harness.move_to(harness.area().center());
@@ -2787,7 +2805,7 @@ fn a_right_click_on_the_shape_tool_lists_its_variants() {
         CursorShape::Draw(DrawGlyph::Ellipse)
     );
     // A tool without variants opens nothing.
-    let (_, select) = palette::buttons(harness.area(), Mode::Object, style)
+    let (_, select) = palette::buttons(harness.area(), (Mode::Object, harness.capabilities), style)
         .next()
         .expect("the Select tool's button");
     click_at(&mut harness, select.center(), MouseButton::Right);
@@ -2819,7 +2837,7 @@ fn the_shape_tool_drawing_and_its_palette_golden() {
     harness.frame();
     // The palette's menu of the Shape tool's variants.
     let style = harness.style().palette;
-    let (_, button) = palette::buttons(harness.area(), Mode::Object, style)
+    let (_, button) = palette::buttons(harness.area(), (Mode::Object, harness.capabilities), style)
         .nth(2)
         .expect("the Shape tool's button");
     click_at(&mut harness, button.center(), MouseButton::Right);
@@ -2923,7 +2941,7 @@ fn the_curve_tool_places_points_pulls_handles_and_keeps_the_curve_as_one_step() 
     harness.press(Key::C);
     harness.frame();
     assert_eq!(
-        tools::current(&harness.session).map(Tool::id),
+        tools::current(&harness.session, harness.capabilities).map(Tool::id),
         Some("curve")
     );
     harness.frame();
@@ -3081,7 +3099,7 @@ fn asymmetric_handles_from_the_palettes_menu_pull_as_mapper_does() {
     tools::choose(&mut harness.session, &tools::curve::CURVE_TOOL);
     // The option, from the menu of the Curve tool's variants: six variants, a line, then it.
     let style = harness.style().palette;
-    let (_, button) = palette::buttons(harness.area(), Mode::Object, style)
+    let (_, button) = palette::buttons(harness.area(), (Mode::Object, harness.capabilities), style)
         .nth(3)
         .expect("the Curve tool's button");
     click_at(&mut harness, button.center(), MouseButton::Right);
@@ -3212,7 +3230,7 @@ fn the_canvas_pans_while_drawing_and_choosing_another_tool_keeps_the_curve() {
     assert!(!harness.view.adding.is_open());
     // The Select tool, from the palette: the curve is kept.
     let style = harness.style().palette;
-    let (_, button) = palette::buttons(harness.area(), Mode::Object, style)
+    let (_, button) = palette::buttons(harness.area(), (Mode::Object, harness.capabilities), style)
         .next()
         .expect("the Select tool's button");
     click_at(&mut harness, button.center(), MouseButton::Left);
@@ -3267,7 +3285,7 @@ fn the_pens_rubber_band_golden() {
     // The Curve tool's variants, then its option, on.
     tools::set_option(&mut harness.session, &tools::curve::ASYMMETRIC, true);
     let style = harness.style().palette;
-    let (_, button) = palette::buttons(harness.area(), Mode::Object, style)
+    let (_, button) = palette::buttons(harness.area(), (Mode::Object, harness.capabilities), style)
         .nth(3)
         .expect("the Curve tool's button");
     click_at(&mut harness, button.center(), MouseButton::Right);
@@ -3548,7 +3566,7 @@ fn the_add_menus_free_shape_is_drawn_point_by_point_closed_and_filled() {
     harness.hold(Modifiers::NONE);
     choose_in(&mut harness, |view| view.adding.highlighted(), &[4]);
     assert_eq!(
-        tools::current(&harness.session).map(Tool::id),
+        tools::current(&harness.session, harness.capabilities).map(Tool::id),
         Some("shape")
     );
     assert_eq!(
@@ -3599,7 +3617,7 @@ fn the_add_menus_free_shape_is_drawn_point_by_point_closed_and_filled() {
     harness.hold(Modifiers::NONE);
     choose_in(&mut harness, |view| view.adding.highlighted(), &[11]);
     assert_eq!(
-        tools::current(&harness.session).map(Tool::id),
+        tools::current(&harness.session, harness.capabilities).map(Tool::id),
         Some("curve")
     );
     assert_eq!(

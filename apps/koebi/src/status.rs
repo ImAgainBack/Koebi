@@ -11,7 +11,7 @@
 
 use koebi_core::Vec2;
 use koebi_i18n::{fill_into, tr};
-use koebi_input::{ActionKind, Context, Keymap};
+use koebi_input::{ActionDef, ActionKind, Context, Keymap};
 use koebi_ui::{StatusBadge, StatusEntry, UiState, WidgetId};
 
 use crate::modules::Module;
@@ -71,18 +71,23 @@ pub(crate) struct StatusShortcuts {
 }
 
 impl StatusShortcuts {
-    /// The shortcuts that apply at `pointer` in a window of `state`, by kind.
+    /// The shortcuts that apply at `pointer` in a window of `state`, by kind: those of the
+    /// actions the document's module offers (`offered`).
     pub(crate) fn refresh(
         &mut self,
         state: &UiState,
         pointer: Option<Vec2>,
         keymap: &Keymap,
+        offered: &dyn Fn(&ActionDef) -> bool,
     ) -> &[StatusEntry<'static>] {
         state.chain_at(pointer, &mut self.chain);
         self.found.clear();
         for (depth, context) in self.chain.iter().enumerate() {
             for (action, bindings) in keymap.actions() {
-                let Some(hint) = action.hint.filter(|_| action.context == *context) else {
+                let Some(hint) = action
+                    .hint
+                    .filter(|_| action.context == *context && offered(action))
+                else {
                     continue;
                 };
                 let Some(shortcut) = bindings
@@ -140,7 +145,8 @@ mod tests {
             });
         }
         let mut status = StatusShortcuts::default();
-        let entries = status.refresh(&state, Some(Vec2::new(100.0, 100.0)), &keymap);
+        let pointer = Some(Vec2::new(100.0, 100.0));
+        let entries = status.refresh(&state, pointer, &keymap, &|_| true);
         let labels: Vec<&str> = entries.iter().map(|entry| entry.label).collect();
         // The outliner's edits and folds, then the application's window actions, after them.
         assert!(
@@ -157,7 +163,15 @@ mod tests {
             .position(|label| *label == "Settings")
             .unwrap();
         assert!(fold < delete && delete < settings, "{labels:?}");
+        // What the document's module does not offer is left out.
+        let refused = |action: &ActionDef| action.label != "Delete";
+        let entries = status.refresh(&state, pointer, &keymap, &refused);
+        let labels: Vec<&str> = entries.iter().map(|entry| entry.label).collect();
+        assert!(
+            !labels.contains(&"Delete") && labels.contains(&"Fold all"),
+            "{labels:?}"
+        );
         // Nowhere: nothing.
-        assert_eq!(status.refresh(&state, None, &keymap), []);
+        assert_eq!(status.refresh(&state, None, &keymap, &|_| true), []);
     }
 }

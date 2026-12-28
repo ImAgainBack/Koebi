@@ -11,6 +11,9 @@
 //! - **Free**, last of each group, adds nothing: it chooses the Shape tool's Free variant, to
 //!   draw a shape point by point, or the Curve tool's, to draw a curve by hand, as Carto's Add
 //!   menu started its pen.
+//! - **Modules:** the document's module may leave the core's items out (ADR 0033): then the
+//!   menu is empty, and Shift+A opens nothing. A Free item goes with its tool when the module
+//!   leaves the tool out.
 
 use koebi_core::input::{Key, ModifierKey};
 use koebi_doc::ops::{self, OpError, Shape};
@@ -22,8 +25,9 @@ use koebi_input::{ActionDef, ActionKind, Hint, Shortcut};
 use koebi_ui::{IconId, MenuItem};
 
 use super::OBJECT_MODE;
+use crate::modules::Capabilities;
 use crate::tools::shape::{PRESET, triangle};
-use crate::tools::{self, curve, shape};
+use crate::tools::{self, Tool, curve, shape};
 
 /// Opens the Add menu where the pointer is.
 pub(crate) static ADD: ActionDef = ActionDef {
@@ -199,57 +203,115 @@ pub(crate) enum Choice {
     FreeCurve,
 }
 
-/// Where the shapes start in the Add menu, after their title.
-const SHAPES_AT: usize = 1;
-
-/// Where the curves start, after the shapes, their Free and the curves' title.
-const CURVES_AT: usize = SHAPES_AT + Added::SHAPES.len() + 2;
-
-/// How many items the Add menu has.
-pub(crate) const ITEMS: usize = CURVES_AT + Added::CURVES.len() + 1;
-
-/// The Add menu's items: the shapes, then the curves, each group under its title and ending
-/// with its Free.
-pub(crate) fn items() -> [MenuItem<'static>; ITEMS] {
-    let item = |added: Added| MenuItem::action(tr(added.name())).icon(added.icon());
-    let [rectangle, ellipse, triangle] = Added::SHAPES.map(item);
-    let [bezier, circle, nurbs, nurbs_circle, poly] = Added::CURVES.map(item);
-    [
-        MenuItem::Title(tr("Shapes")),
-        rectangle,
-        ellipse,
-        triangle,
-        MenuItem::action(tr("Free"))
-            .icon(koebi_icons::shapes::FREE)
-            .tooltip(tr(
-                "Chooses the Shape tool, to draw a shape point by point.",
-            )),
-        MenuItem::Title(tr("Curves")),
-        bezier,
-        circle,
-        nurbs,
-        nurbs_circle,
-        poly,
-        MenuItem::action(tr("Free"))
-            .icon(koebi_icons::curves::FREE)
-            .tooltip(tr("Chooses the Curve tool, to draw a curve by hand.")),
-    ]
+/// An entry of the Add menu: a group's title, or an item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Entry {
+    /// A group's title (a message to translate).
+    Title(&'static str),
+    /// An item, by what it does.
+    Item(Choice),
 }
 
-/// What the Add menu's item `index` does.
-pub(crate) fn chosen(index: usize) -> Option<Choice> {
-    let shapes = SHAPES_AT..SHAPES_AT + Added::SHAPES.len();
-    let curves = CURVES_AT..CURVES_AT + Added::CURVES.len();
-    if shapes.contains(&index) {
-        Some(Choice::Add(Added::SHAPES[index - SHAPES_AT]))
-    } else if index == shapes.end {
-        Some(Choice::FreeShape)
-    } else if curves.contains(&index) {
-        Some(Choice::Add(Added::CURVES[index - CURVES_AT]))
-    } else if index == curves.end {
-        Some(Choice::FreeCurve)
-    } else {
-        None
+/// The most entries the Add menu has.
+pub(crate) const ITEMS: usize = 2 + Added::SHAPES.len() + Added::CURVES.len() + 2;
+
+/// The core's entries: the shapes, then the curves, each group under its title and ending with
+/// its Free.
+const ENTRIES: [Entry; ITEMS] = [
+    Entry::Title(n_!("Shapes")),
+    Entry::Item(Choice::Add(Added::Rectangle)),
+    Entry::Item(Choice::Add(Added::Ellipse)),
+    Entry::Item(Choice::Add(Added::Triangle)),
+    Entry::Item(Choice::FreeShape),
+    Entry::Title(n_!("Curves")),
+    Entry::Item(Choice::Add(Added::Bezier)),
+    Entry::Item(Choice::Add(Added::BezierCircle)),
+    Entry::Item(Choice::Add(Added::NurbsPath)),
+    Entry::Item(Choice::Add(Added::NurbsCircle)),
+    Entry::Item(Choice::Add(Added::PolyLine)),
+    Entry::Item(Choice::FreeCurve),
+];
+
+/// The Add menu the document's module offers: the core's entries it keeps, in their order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct AddMenu {
+    /// Its entries, the first `len` of them: the rest is left over.
+    entries: [Entry; ITEMS],
+    /// How many it has.
+    len: usize,
+}
+
+impl AddMenu {
+    /// The menu of a document whose module offers `capabilities`: empty without the core's
+    /// items, each Free item kept with its tool.
+    pub(crate) fn offered(capabilities: Capabilities) -> Self {
+        let mut menu = Self {
+            entries: ENTRIES,
+            len: 0,
+        };
+        if !capabilities.has_core_add_items {
+            return menu;
+        }
+        for entry in ENTRIES {
+            let is_offered = match entry {
+                Entry::Item(Choice::FreeShape) => capabilities.offers_tool(shape::SHAPE_TOOL.id()),
+                Entry::Item(Choice::FreeCurve) => capabilities.offers_tool(curve::CURVE_TOOL.id()),
+                Entry::Title(_) | Entry::Item(Choice::Add(_)) => true,
+            };
+            if is_offered {
+                menu.entries[menu.len] = entry;
+                menu.len += 1;
+            }
+        }
+        menu
+    }
+
+    /// Whether it has nothing to add: Shift+A opens nothing.
+    pub(crate) const fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// Its items, written into `out`.
+    pub(crate) fn items<'a>(
+        &self,
+        out: &'a mut [MenuItem<'static>; ITEMS],
+    ) -> &'a [MenuItem<'static>] {
+        for (item, entry) in out.iter_mut().zip(&self.entries[..self.len]) {
+            *item = Self::item(*entry);
+        }
+        &out[..self.len]
+    }
+
+    /// The item of `entry`.
+    fn item(entry: Entry) -> MenuItem<'static> {
+        match entry {
+            Entry::Title(title) => MenuItem::Title(tr(title)),
+            Entry::Item(Choice::Add(added)) => {
+                MenuItem::action(tr(added.name())).icon(added.icon())
+            }
+            Entry::Item(Choice::FreeShape) => MenuItem::action(tr("Free"))
+                .icon(koebi_icons::shapes::FREE)
+                .tooltip(tr(
+                    "Chooses the Shape tool, to draw a shape point by point.",
+                )),
+            Entry::Item(Choice::FreeCurve) => MenuItem::action(tr("Free"))
+                .icon(koebi_icons::curves::FREE)
+                .tooltip(tr("Chooses the Curve tool, to draw a curve by hand.")),
+        }
+    }
+
+    /// How many items it has.
+    #[cfg(test)]
+    pub(crate) const fn len(&self) -> usize {
+        self.len
+    }
+
+    /// What its item `index` does: nothing for a title.
+    pub(crate) fn chosen(&self, index: usize) -> Option<Choice> {
+        match self.entries[..self.len].get(index) {
+            Some(Entry::Item(choice)) => Some(*choice),
+            Some(Entry::Title(_)) | None => None,
+        }
     }
 }
 
@@ -304,10 +366,13 @@ mod tests {
 
     #[test]
     fn the_menu_lists_the_shapes_then_the_curves_under_their_titles() {
-        let items = items();
+        let menu = AddMenu::offered(Capabilities::CORE);
+        assert_eq!(menu.len(), ITEMS);
+        let mut items = [MenuItem::Separator; ITEMS];
+        let items = menu.items(&mut items);
         assert!(matches!(items[0], MenuItem::Title(_)));
         assert!(matches!(items[5], MenuItem::Title(_)));
-        let all: Vec<Option<Choice>> = (0..ITEMS).map(chosen).collect();
+        let all: Vec<Option<Choice>> = (0..ITEMS).map(|index| menu.chosen(index)).collect();
         assert_eq!(
             all,
             [
@@ -325,7 +390,42 @@ mod tests {
                 Some(Choice::FreeCurve),
             ]
         );
-        assert_eq!(chosen(ITEMS), None);
+        assert_eq!(menu.chosen(ITEMS), None);
+    }
+
+    #[test]
+    fn a_module_leaves_out_the_core_s_items_or_a_free_item_with_its_tool() {
+        // Without the core's items, nothing: Shift+A opens nothing.
+        let none = AddMenu::offered(Capabilities {
+            has_core_add_items: false,
+            ..Capabilities::CORE
+        });
+        assert!(none.is_empty());
+        assert_eq!(none.chosen(1), None);
+        // Without the Shape tool, the shapes end without their Free.
+        let menu = AddMenu::offered(Capabilities {
+            hidden_tools: &["shape"],
+            ..Capabilities::CORE
+        });
+        assert_eq!(menu.len(), ITEMS - 1);
+        let mut items = [MenuItem::Separator; ITEMS];
+        assert_eq!(menu.items(&mut items).len(), ITEMS - 1);
+        assert!(matches!(items[4], MenuItem::Title(_)));
+        let choices: Vec<Choice> = (0..menu.len())
+            .filter_map(|index| menu.chosen(index))
+            .collect();
+        assert!(!choices.contains(&Choice::FreeShape));
+        assert_eq!(choices.last(), Some(&Choice::FreeCurve));
+        // Without the Curve tool, the curves end without theirs.
+        let menu = AddMenu::offered(Capabilities {
+            hidden_tools: &["curve"],
+            ..Capabilities::CORE
+        });
+        assert_eq!(menu.len(), ITEMS - 1);
+        assert_eq!(
+            menu.chosen(menu.len() - 1),
+            Some(Choice::Add(Added::PolyLine))
+        );
     }
 
     #[test]
@@ -333,7 +433,7 @@ mod tests {
         let (document, _) = ops::new_document().unwrap();
         let mut session = Session::new(document);
         let objects = session.document().graph().nodes().count();
-        let current = |session: &Session| tools::current(session).map(tools::Tool::id);
+        let current = |session: &Session| tools::current(session, Capabilities::CORE).map(Tool::id);
         pick(&mut session, Choice::FreeShape, Point::ORIGIN);
         assert_eq!(current(&session), Some("shape"));
         assert_eq!(session.context().tools.variant("shape"), Some("free"));

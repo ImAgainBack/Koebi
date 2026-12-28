@@ -103,7 +103,7 @@ fn shift_tab_goes_into_line_mark_mode_with_the_mark_tool_and_back() {
     let (mut harness, _, _) = marked(Vec2::new(800.0, 600.0));
     shift_tab(&mut harness);
     assert_eq!(harness.session.mode(), Mode::LineMark);
-    let current = tools::current(&harness.session).map(tools::Tool::id);
+    let current = tools::current(&harness.session, harness.capabilities).map(tools::Tool::id);
     assert_eq!(current, Some("mark"));
     shift_tab(&mut harness);
     assert_eq!(harness.session.mode(), Mode::Object);

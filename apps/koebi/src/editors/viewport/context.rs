@@ -248,7 +248,9 @@ pub(super) fn show(
     } else {
         entries(session)
     };
-    let adding = add::items();
+    let adding = add::AddMenu::offered(shown.capabilities);
+    let mut add_items = [MenuItem::Separator; add::ITEMS];
+    let add_items = adding.items(&mut add_items);
     let define = [
         MenuItem::action(tr("Whole Page")),
         MenuItem::action(tr("Zone\u{2026}")).enabled(shown.page.is_some()),
@@ -274,7 +276,10 @@ pub(super) fn show(
             *item = match *entry {
                 Entry::Title(title) => MenuItem::Title(tr(title)),
                 Entry::Separator => MenuItem::Separator,
-                Entry::Add => MenuItem::submenu(tr("Add"), &adding).enabled(free),
+                // Dimmed when the document's module adds nothing.
+                Entry::Add => {
+                    MenuItem::submenu(tr("Add"), add_items).enabled(free && !adding.is_empty())
+                }
                 Entry::Operation(action) => {
                     MenuItem::action(tr(action.label)).enabled(polls(action, session))
                 }
@@ -310,7 +315,7 @@ pub(super) fn show(
     }
     match (entries.get(path[0]).copied(), path.get(1).copied()) {
         (Some(Entry::Add), Some(index)) => {
-            if let Some(chosen) = add::chosen(index) {
+            if let Some(chosen) = adding.chosen(index) {
                 let middle = shown.page.map_or(Point::ORIGIN, koebi_geom::Rect::center);
                 add::pick(shown.session, chosen, middle);
             }

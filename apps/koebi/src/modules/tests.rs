@@ -94,7 +94,7 @@ fn iof_starts_printed_maps_in_millimetres_and_keeps_them_cmyk() {
 }
 
 #[test]
-fn typographie_starts_an_em_square_in_points() {
+fn typographie_starts_an_em_square_in_points_and_manages_its_page() {
     use EditorKind::{NodeGraph, Outliner, Properties, Viewport};
     let typographie = find("typographie").unwrap();
     let start = typographie.new_document();
@@ -105,7 +105,14 @@ fn typographie_starts_an_em_square_in_points() {
         (start.units, start.color_mode),
         (UnitSystem::Typographic, ColorMode::Rgb)
     );
-    assert_eq!(typographie.capabilities(), Capabilities::CORE);
+    // One page, the em square, which the module manages: no name, no Page menu.
+    assert_eq!(
+        typographie.capabilities(),
+        Capabilities {
+            has_pages: false,
+            ..Capabilities::CORE
+        }
+    );
     assert_eq!(
         kinds(typographie),
         [NodeGraph, Outliner, Properties, Viewport]
@@ -121,6 +128,40 @@ fn typographie_starts_an_em_square_in_points() {
     );
     assert_eq!((outliner.x0, outliner.y0), (viewport.x1, 0));
     assert_eq!((properties.y0, properties.y1), (outliner.y1, GRID));
+}
+
+#[test]
+fn object_mode_is_always_offered_and_only_what_is_left_out_is_hidden() {
+    const MODES: [Mode; 3] = [Mode::Object, Mode::Edit, Mode::LineMark];
+    let core = Capabilities::CORE;
+    assert_eq!(MODES.map(|mode| core.offers_mode(mode)), [true; 3]);
+    let none = Capabilities {
+        hidden_modes: &[Mode::Object, Mode::Edit, Mode::LineMark],
+        hidden_tools: &["cursor"],
+        ..core
+    };
+    assert_eq!(
+        MODES.map(|mode| none.offers_mode(mode)),
+        [true, false, false]
+    );
+    assert!(
+        core.offers_tool("cursor") && none.offers_tool("select") && !none.offers_tool("cursor")
+    );
+}
+
+#[test]
+fn what_a_module_leaves_out_exists_and_object_mode_stays() {
+    for module in ALL {
+        let capabilities = module.capabilities();
+        for id in capabilities.hidden_tools {
+            assert!(
+                crate::tools::TOOLS.iter().any(|tool| tool.id() == *id),
+                "{}: no tool {id}",
+                module.info().id
+            );
+        }
+        assert!(!capabilities.hidden_modes.contains(&Mode::Object));
+    }
 }
 
 #[test]

@@ -3111,6 +3111,11 @@ msgid "Shapes"
 msgstr "Formes"
 
 #: apps/koebi/src/editors/viewport/add.rs
+#: apps/koebi/src/settings/icons.rs
+msgid "Curves"
+msgstr "Courbes"
+
+#: apps/koebi/src/editors/viewport/add.rs
 #: apps/koebi/src/tools/curve.rs
 #: apps/koebi/src/tools/shape.rs
 msgid "Free"
@@ -3119,11 +3124,6 @@ msgstr "Libre"
 #: apps/koebi/src/editors/viewport/add.rs
 msgid "Chooses the Shape tool, to draw a shape point by point."
 msgstr "Choisit l'outil Forme, pour tracer une forme point par point."
-
-#: apps/koebi/src/editors/viewport/add.rs
-#: apps/koebi/src/settings/icons.rs
-msgid "Curves"
-msgstr "Courbes"
 
 #: apps/koebi/src/editors/viewport/add.rs
 msgid "Chooses the Curve tool, to draw a curve by hand."

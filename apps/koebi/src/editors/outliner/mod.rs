@@ -78,6 +78,7 @@ use rows::{Layout, Rows};
 use super::picking::Picking;
 use super::viewport::Chosen;
 use crate::canvas::Previews;
+use crate::modules::Capabilities;
 
 /// The outliner: its keys apply where the pointer is over one.
 pub(crate) const OUTLINER: Context = Context::new("outliner");
@@ -311,6 +312,9 @@ pub(crate) struct Shown<'a> {
     pub(crate) previews: &'a mut Previews,
     /// The eyedropper's session: while it lasts, a click on an object's row picks it.
     pub(crate) picking: &'a mut Picking,
+    /// What the document's module offers: without its pages, a page's row opens no menu and
+    /// keeps its name.
+    pub(crate) capabilities: Capabilities,
 }
 
 /// The list's behaviours: a tree whose right clicks leave the selection, with a column for the
@@ -349,6 +353,7 @@ pub(crate) fn show(
         window,
         previews,
         picking,
+        capabilities,
     } = shown;
     let style = Style::resolve(design);
     refresh(
@@ -426,7 +431,7 @@ pub(crate) fn show(
         edit::rename(view, session, key);
     }
     if let Some(key) = response.double_clicked {
-        edit::start_renaming(view, key);
+        edit::start_renaming(view, key, capabilities);
     }
     if response.selection_changed {
         edit::select(view, session, editor, response.clicked);
@@ -455,9 +460,17 @@ pub(crate) fn show(
         }
     }
     if let Some(press) = response.context_menu {
-        view.menu.open(press, &view.rows);
+        view.menu.open(press, &view.rows, capabilities);
     }
-    let chosen = menu::show(ui, id, view, session, editor, &style, window);
+    let chosen = menu::show(
+        ui,
+        id,
+        view,
+        (session, capabilities),
+        editor,
+        &style,
+        window,
+    );
     if !pointer_over || view.current().renaming().is_some() {
         return chosen;
     }

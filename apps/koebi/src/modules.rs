@@ -3,7 +3,8 @@
 //! tools and editors, presents them its own way, and adds features of its own.
 //!
 //! - **A module** implements [`Module`]. Every hook has a default, so an empty module only
-//!   states who it is ([`ModuleInfo`]). It gives the core features it pins ([`Capabilities`]),
+//!   states who it is ([`ModuleInfo`]). It gives the core features it keeps, turns off or pins
+//!   ([`Capabilities`]),
 //!   the workspace a new document in it starts in, and what that document starts with
 //!   ([`Start`]: its page, its unit system and its color mode).
 //! - **The registry** ([`ALL`], [`find`]) holds the modules compiled in: IOF, for orienteering
@@ -15,7 +16,7 @@
 mod iof;
 mod typographie;
 
-use koebi_doc::{ColorMode, UnitSystem};
+use koebi_doc::{ColorMode, Mode, UnitSystem};
 use koebi_geom::Vector;
 use koebi_i18n::tr;
 use koebi_icons::IconId;
@@ -28,7 +29,8 @@ pub(crate) trait Module {
     /// Who it is.
     fn info(&self) -> &'static ModuleInfo;
 
-    /// The core features it pins: none by default.
+    /// The core features it keeps, turns off or pins: every feature, nothing pinned, by
+    /// default.
     fn capabilities(&self) -> Capabilities {
         Capabilities::CORE
     }
@@ -90,21 +92,50 @@ impl ModuleInfo {
     }
 }
 
-/// The core features a module pins: what the documents made in it keep as it set them.
+/// The core features a module keeps, turns off or pins for the documents made in it. The core
+/// reads them where it offers each feature.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent switches a module sets, each read where the core offers its feature"
+)]
 pub(crate) struct Capabilities {
     /// The document's unit system stays the one it started with ([`Start::units`]).
     pub(crate) is_unit_pinned: bool,
     /// Its color mode stays the one it started with ([`Start::color_mode`]).
     pub(crate) is_color_mode_pinned: bool,
+    /// The person manages its pages: their names over the canvas, the Page menus (in a
+    /// Viewport and in the Outliner), *New Page*. Without, the document keeps the page it
+    /// started with, shown as a frame without a name.
+    pub(crate) has_pages: bool,
+    /// A Viewport's Add menu offers the core's shapes and curves.
+    pub(crate) has_core_add_items: bool,
+    /// The modes it leaves out, besides Object mode, which is always offered.
+    pub(crate) hidden_modes: &'static [Mode],
+    /// The tools it leaves out, by their ids ([`crate::tools::Tool::id`]).
+    pub(crate) hidden_tools: &'static [&'static str],
 }
 
 impl Capabilities {
-    /// The core's: nothing pinned.
+    /// The core's: every feature, nothing pinned.
     pub(crate) const CORE: Self = Self {
         is_unit_pinned: false,
         is_color_mode_pinned: false,
+        has_pages: true,
+        has_core_add_items: true,
+        hidden_modes: &[],
+        hidden_tools: &[],
     };
+
+    /// Whether `mode` is offered: Object mode always is.
+    pub(crate) fn offers_mode(&self, mode: Mode) -> bool {
+        mode == Mode::Object || !self.hidden_modes.contains(&mode)
+    }
+
+    /// Whether the tool `id` is offered.
+    pub(crate) fn offers_tool(&self, id: &str) -> bool {
+        !self.hidden_tools.contains(&id)
+    }
 }
 
 /// What a new document starts with.
