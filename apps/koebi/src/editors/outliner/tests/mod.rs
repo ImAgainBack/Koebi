@@ -362,7 +362,10 @@ impl Harness {
             None => {}
         }
         for operation in crate::operations::all() {
-            if self.input.triggered(operation.action()) && operation.poll(&self.session) {
+            if self.input.triggered(operation.action())
+                && self.capabilities.offers(operation.action())
+                && operation.poll(&self.session)
+            {
                 operation.run(&mut self.session);
             }
         }

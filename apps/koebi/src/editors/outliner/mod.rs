@@ -29,7 +29,8 @@
 //!   project, linked instead with the primary modifier; collections move into collections. In
 //!   Layers mode ([`stacks`]): objects move above or below a layer, into its stack, or into a
 //!   group. A single row slides and the rows open where it lands; several travel as a pill
-//!   counting them. Each drop is one undo step.
+//!   counting them. Each drop is one undo step. Nothing drags while the document's module
+//!   keeps the tree.
 //! - **Context menus** ([`menu`]): the right button over a collection, an object, a page, the
 //!   project or the empty space opens their menu; it selects nothing.
 //! - **Keys** where the pointer is over an Outliner: Delete ([`crate::operations::outliner`]),
@@ -313,7 +314,7 @@ pub(crate) struct Shown<'a> {
     /// The eyedropper's session: while it lasts, a click on an object's row picks it.
     pub(crate) picking: &'a mut Picking,
     /// What the document's module offers: without its pages, a page's row opens no menu and
-    /// keeps its name.
+    /// keeps its name; with its tree kept, no row drags and the menus dim what would change it.
     pub(crate) capabilities: Capabilities,
 }
 
@@ -411,6 +412,8 @@ pub(crate) fn show(
             row_height: row_height(layout, &style, ui.scale_factor()),
             // The eyedropper's session picks the objects the rows show or belong to.
             picking: picking.is_picking(),
+            // The document's module keeps the structure: rows do not drag.
+            drag: OPTIONS.drag && !capabilities.is_outliner_tree_locked,
             ..OPTIONS
         };
         let response = ui.zone(rect, OUTLINER, |ui| {

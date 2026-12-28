@@ -594,7 +594,13 @@ impl KoebiApp {
     /// Runs the operation of the action `id`, when it can run: what it changed shows in every
     /// window, and what it says in the Info editor.
     fn operate(&mut self, id: &str) {
-        let session = self.interface.content.document.session_mut();
+        let document = &mut self.interface.content.document;
+        // What the document's module does not offer runs from no key and no menu.
+        let capabilities = document.capabilities();
+        if operations::find(id).is_some_and(|operation| !capabilities.offers(operation.action())) {
+            return;
+        }
+        let session = document.session_mut();
         match operations::run(id, session) {
             Some(Outcome::Done(Some(text))) => self.report_with(Level::Info, &text),
             Some(Outcome::Refused(text)) => self.report_with(Level::Warn, &text),

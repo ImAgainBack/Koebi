@@ -171,6 +171,29 @@ fn drops_where_layers_lie_already_or_among_what_an_object_holds_are_settled() {
 }
 
 #[test]
+fn a_stack_the_module_keeps_lifts_no_row() {
+    let sample = sample();
+    let (sky, moon) = (sample.sky, sample.moon);
+    let mut harness = Harness::new(sample.document).in_layers();
+    harness.capabilities = crate::modules::Capabilities {
+        is_outliner_tree_locked: true,
+        ..crate::modules::Capabilities::CORE
+    };
+    harness.frame();
+    let stack = page_stack(harness.document());
+    let (order, steps) = (layers(harness.document(), stack), harness.steps());
+    let (from, to) = (
+        harness.row(Target::Object(sky), 0),
+        harness.edge(Target::Object(moon), false),
+    );
+    harness.drag_from(from, to);
+    assert!(!harness.view.current().is_dragging());
+    harness.drop_at(to);
+    assert_eq!(layers(harness.document(), stack), order);
+    assert_eq!(harness.steps(), steps);
+}
+
+#[test]
 fn a_row_dragged_away_and_back_to_where_it_lay_goes_home_in_no_step() {
     let sample = sample();
     let (tree, moon) = (sample.tree, sample.moon);

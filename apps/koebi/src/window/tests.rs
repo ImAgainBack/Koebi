@@ -84,7 +84,7 @@ fn assert_steady(mut workspace: Workspace, mut editors: Editors, module: &dyn Mo
         let styles = styles.update(&design, state.scale_factor());
         // The shortcuts the document's module offers, as the window shows them.
         let capabilities = content.document.capabilities();
-        let offered = |action: &ActionDef| viewport::is_offered(action, capabilities);
+        let offered = |action: &ActionDef| capabilities.offers(action);
         let entries = status.refresh(&state, input.pointer(), &keymap, &offered);
         state.set_window(area);
         let mut ui = Ui::new(&mut scene, styles, input, &mut state);

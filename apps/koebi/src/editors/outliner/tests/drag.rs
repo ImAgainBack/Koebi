@@ -487,3 +487,49 @@ fn a_steady_frame_while_a_selection_is_dragged_allocates_nothing() {
     let (count, ()) = koebi_testkit::allocations(|| harness.frame());
     assert_eq!(count, 0, "a steady frame of a drag allocates nothing");
 }
+
+#[test]
+fn a_tree_the_module_keeps_drags_nothing_and_its_menus_dim_what_changes_it() {
+    let sample = sample();
+    let (front, sun, leaf) = (sample.front, sample.sun, sample.leaf);
+    let mut harness = Harness::new(sample.document);
+    harness.capabilities = crate::modules::Capabilities {
+        is_outliner_tree_locked: true,
+        ..crate::modules::Capabilities::CORE
+    };
+    harness.unfold(Target::Object(sample.tree));
+    let steps = harness.steps();
+    let (from, to) = (
+        harness.row(Target::Object(sun), 0),
+        harness.row(Target::Object(leaf), 0),
+    );
+    harness.drag(from, to, Modifiers::NONE);
+    assert!(!harness.members(front).contains(&sun));
+    assert_eq!(harness.steps(), steps);
+    // The Object menu's keys reach Select (1) and Copy (5), never Move to Collection (10) nor
+    // New Collection from Selection (12).
+    harness.right_click(harness.row(Target::Object(sun), 0));
+    let mut reached = Vec::new();
+    for _ in 0..16 {
+        harness.input.trigger(&koebi_ui::MENU_NEXT);
+        harness.frame();
+        reached.extend(harness.view.menu.highlighted());
+    }
+    assert!(reached.contains(&1) && reached.contains(&5), "{reached:?}");
+    assert!(
+        !reached.contains(&10) && !reached.contains(&12),
+        "{reached:?}"
+    );
+    harness.input.trigger(&koebi_ui::MENU_CLOSE);
+    harness.frame();
+    // The Outliner's Delete key, which deletes collections too, is not offered.
+    harness.click(harness.row(Target::Collection(front), 0), Modifiers::NONE);
+    let steps = harness.steps();
+    harness.trigger(&crate::operations::outliner::DELETE);
+    assert!(harness.document().collections().get(front).is_some());
+    assert_eq!(harness.steps(), steps);
+    // The tree the person keeps drags again.
+    harness.capabilities = crate::modules::Capabilities::CORE;
+    harness.drag(from, to, Modifiers::NONE);
+    assert!(harness.members(front).contains(&sun));
+}

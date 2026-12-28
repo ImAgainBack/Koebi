@@ -25,6 +25,7 @@ use crate::editors::inputs::link;
 use crate::editors::lengths::Lengths;
 use crate::editors::panels::group;
 use crate::editors::placement::{self, Editing};
+use crate::modules::Capabilities;
 use crate::operations::object::origin::APPLY_SCALE;
 
 /// The ids of the Transform panel's parts, under its own; the placement's fields and padlocks
@@ -44,17 +45,18 @@ pub(super) mod ids {
 }
 
 /// The content of the Transform panel in `rect` for `active` (the object and its local
-/// transform), editing it through `editing`: its height, and the operation *Apply Scale* asks
-/// the window to run.
+/// transform), editing it through `editing` as the document's module lets it (`capabilities`):
+/// its height, and the operation *Apply Scale* asks the window to run.
 pub(super) fn transform(
     ui: &mut Ui<'_>,
     (id, rect): (WidgetId, Rect),
     editing: &mut Editing<'_>,
     active: (NodeId, Transform),
+    capabilities: Capabilities,
 ) -> (f32, Option<&'static str>) {
     let mut rows = group(ui, rect).decorated();
     let lengths = Lengths::of_document(editing.session.document());
-    placement::show(ui, id, &mut rows, editing, active, lengths);
+    placement::show(ui, id, &mut rows, editing, active, lengths, capabilities);
     rows.start_group();
     let at = rows.unlabeled_row();
     let runs = crate::operations::polls(&APPLY_SCALE, editing.session);

@@ -432,7 +432,7 @@ pub(crate) fn show(
                     |ui, rect| {
                         let id = id.with(ids::TRANSFORM);
                         let (height, asked) =
-                            object::transform(ui, (id, rect), &mut editing, active);
+                            object::transform(ui, (id, rect), &mut editing, active, capabilities);
                         chosen = asked;
                         height
                     },

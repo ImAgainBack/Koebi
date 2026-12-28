@@ -2512,6 +2512,10 @@ msgid "Rotate"
 msgstr ""
 
 #: apps/koebi/src/editors/placement.rs
+msgid "The document's module keeps this lock"
+msgstr ""
+
+#: apps/koebi/src/editors/placement.rs
 msgid "Lock Location"
 msgstr ""
 

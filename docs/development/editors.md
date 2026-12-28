@@ -144,7 +144,8 @@ built again only when the document changes (its revision):
   in one step, what a collection holds moving up to its parent; keypad . unfolds what holds the active
   object's row and centers it; keypad + and - unfold and fold every row.
 - **Dragging** (Collections mode): objects and collections drag, pages and the project do
-  not. A drop anywhere on a collection's row goes into it, on any other row into the
+  not; nothing drags, in either mode, when the document's module keeps the structure (ADR
+  0033), and the menus dim what would change it. A drop anywhere on a collection's row goes into it, on any other row into the
   collection that row lies in, among the objects in none into the project; that row is
   highlighted. An object moves out of the collection its dragged row lies in, its other
   collections, its parent and its group keeping it, as in Blender: a selected object, dragged
@@ -234,8 +235,8 @@ menus. With no active object, it says so, but in the Document tab.
   ([`placement.rs`](../../apps/koebi/src/editors/placement.rs)): location, rotation and scale
   with their padlocks, in the document's unit; a part a link drives
   shows the link's value, dimmed, and is not edited, its source below it (see *A linked input's
-  source*). *Apply Scale* runs
-  the operation of the Apply menu (Ctrl+A).
+  source*). A document's module may set the padlocks itself (ADR 0033): they show read-only,
+  their tooltip saying so. *Apply Scale* runs the operation of the Apply menu (Ctrl+A).
 - **Curve**, for a path object of its own points, shows its subpaths' spline (Bézier,
   polyline, NURBS), a NURBS's order and, in Edit mode, the selected points' weight; then the
   toggles: cyclic, and a NURBS's endpoint and Bézier knots. It acts on every subpath in Object

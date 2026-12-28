@@ -23,7 +23,7 @@ use crate::actions;
 use crate::canvas::CanvasViews;
 use crate::chrome::{AppChrome, AppCommand, WindowView};
 use crate::editors::presets::WorkspaceLayout;
-use crate::editors::{EditorKind, Editors, Host, picking, viewport};
+use crate::editors::{EditorKind, Editors, Host, picking};
 use crate::files;
 use crate::frame_times::FrameTimes;
 use crate::gpu::WindowGpu;
@@ -295,7 +295,7 @@ impl AppWindow {
         let entries = {
             koebi_core::profile_scope!("ui.status.refresh");
             let capabilities = shown.document.capabilities();
-            let offered = |action: &ActionDef| viewport::is_offered(action, capabilities);
+            let offered = |action: &ActionDef| capabilities.offers(action);
             status.refresh(state, input.pointer(), keymap, &offered)
         };
         state.set_window(area);

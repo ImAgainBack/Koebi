@@ -9,8 +9,8 @@
 //! - **A padlock** beside the location, the rotation and the scale locks that part of the
 //!   object's placement ([`Locks`], one undo step): G, R, S and the snap pie leave it as it is
 //!   ([`crate::transform`]), and its fields turn read-only. Blender's locks hold its transforms
-//!   only; here a lock holds the value by hand too, as Carto's padlocks did and as the locks a
-//!   module forces will (ADR 0033).
+//!   only; here a lock holds the value by hand too, as Carto's padlocks did. A document's
+//!   module may set the padlocks itself (ADR 0033): they show, read-only, and still hold.
 //! - **A part a link drives** shows the value the link gives, as evaluation draws it, and is
 //!   held as a locked part is ([`transforms::driven`]); its padlock stays the user's. A row
 //!   below its fields says where the value comes from and unlinks it ([`link`]).
@@ -27,6 +27,7 @@ use koebi_ui::{Button, NumberField, PropertyGroup, Ui, WidgetId};
 use super::fields::Edits;
 use super::inputs::link;
 use super::lengths::Lengths;
+use crate::modules::Capabilities;
 
 /// The fields that edit, in order: location x and y, rotation, scale x and y. Their ids are
 /// `0` to `4` under the placement's.
@@ -57,6 +58,9 @@ struct Padlock {
     lock: &'static str,
     unlock: &'static str,
 }
+
+/// What a padlock tells when the document's module keeps it, to translate.
+const LOCK_PINNED: &str = n_!("The document's module keeps this lock");
 
 /// The padlocks of the parts: location, rotation, scale.
 const PADLOCKS: [Padlock; 3] = [
@@ -90,7 +94,8 @@ pub(crate) struct Editing<'a> {
 
 /// Shows the placement of `object`, whose local transform is `local`, in the rows of `group`
 /// (decorated, for the padlocks), its lengths counted in `lengths`, editing it through
-/// `editing`. The fields' ids are `0` to `4` under `id`, the padlocks' `20` to `22`.
+/// `editing`, the padlocks read-only when the document's module sets them (`capabilities`).
+/// The fields' ids are `0` to `4` under `id`, the padlocks' `20` to `22`.
 pub(crate) fn show(
     ui: &mut Ui<'_>,
     id: WidgetId,
@@ -98,6 +103,7 @@ pub(crate) fn show(
     editing: &mut Editing<'_>,
     (object, local): (NodeId, Transform),
     lengths: Lengths,
+    capabilities: Capabilities,
 ) {
     let graph = editing.session.document().graph();
     let locks = transforms::locks(graph, object);
@@ -147,13 +153,17 @@ pub(crate) fn show(
         let (key, rect) = (id.with(PADLOCK + index as u64), group.decorator(rows));
         let mut edited = locks;
         let was = locked[index];
+        // A padlock the document's module keeps shows, read-only.
+        let mut pinned = capabilities.pinned_locks;
+        let is_pinned = *(padlock.part)(&mut pinned);
         Button::new(key)
             .icon(if was { LOCK } else { LOCK_OPEN })
             .toggle((padlock.part)(&mut edited))
-            .enabled(idle)
+            .enabled(idle && !is_pinned)
             .show(ui, rect);
         let step = if was { padlock.unlock } else { padlock.lock };
-        ui.tooltip(key, tr(step), rect);
+        let tooltip = if is_pinned { LOCK_PINNED } else { step };
+        ui.tooltip(key, tr(tooltip), rect);
         if edited != locks {
             Edits::once(editing.session, step, |document| {
                 ops::set_locks(document, object, edited)

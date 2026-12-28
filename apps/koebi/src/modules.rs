@@ -16,10 +16,12 @@
 mod iof;
 mod typographie;
 
+use koebi_doc::transforms::Locks;
 use koebi_doc::{ColorMode, Mode, UnitSystem};
 use koebi_geom::Vector;
 use koebi_i18n::tr;
 use koebi_icons::IconId;
+use koebi_input::ActionDef;
 
 use crate::document::NEW_PAGE;
 use crate::editors::presets::{Preset, WorkspaceLayout};
@@ -114,6 +116,16 @@ pub(crate) struct Capabilities {
     pub(crate) hidden_modes: &'static [Mode],
     /// The tools it leaves out, by their ids ([`crate::tools::Tool::id`]).
     pub(crate) hidden_tools: &'static [&'static str],
+    /// The parts whose padlocks it keeps (IOF: a symbol's rotation and scale): they show,
+    /// read-only, where the core offers them (the Properties' Object tab, a Viewport's Item
+    /// tab), and what they lock still holds against the fields and the transforms.
+    pub(crate) pinned_locks: Locks,
+    /// It keeps the Outliner's tree: what holds each row. The Outliner's own gestures leave it
+    /// as it is (its rows do not drag, its Delete key is not offered, its menus dim what would
+    /// move a row or change what holds it); selecting, renaming, hiding, and adding or deleting
+    /// objects as a Viewport does, still work. A Viewport's keys (Ctrl+G, parenting) still
+    /// restructure: the module's policies veto those.
+    pub(crate) is_outliner_tree_locked: bool,
 }
 
 impl Capabilities {
@@ -125,6 +137,12 @@ impl Capabilities {
         has_core_add_items: true,
         hidden_modes: &[],
         hidden_tools: &[],
+        pinned_locks: Locks {
+            location: false,
+            rotation: false,
+            scale: false,
+        },
+        is_outliner_tree_locked: false,
     };
 
     /// Whether `mode` is offered: Object mode always is.
@@ -135,6 +153,13 @@ impl Capabilities {
     /// Whether the tool `id` is offered.
     pub(crate) fn offers_tool(&self, id: &str) -> bool {
         !self.hidden_tools.contains(&id)
+    }
+
+    /// Whether the core offers `action`: what is left out shows no key in the status bar, and
+    /// runs from no key or menu.
+    pub(crate) fn offers(&self, action: &ActionDef) -> bool {
+        crate::editors::viewport::is_offered(action, *self)
+            && crate::operations::outliner::is_offered(action, *self)
     }
 }
 

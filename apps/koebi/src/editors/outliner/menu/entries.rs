@@ -86,6 +86,27 @@ pub(super) enum Entry {
     Reset,
 }
 
+impl Entry {
+    /// Whether it changes the Outliner's tree, which a document's module may keep: what holds
+    /// a row (a collection, a group, a parent, a stack), or the collections themselves. Adding
+    /// and deleting objects is not: a Viewport does it too.
+    pub(super) fn is_structural(self) -> bool {
+        match self {
+            Self::AddCollection
+            | Self::Delete
+            | Self::DeleteHierarchy
+            | Self::MoveTo
+            | Self::RemoveFromCollections
+            | Self::NewCollection
+            | Self::Unparent
+            | Self::Release
+            | Self::Reset => true,
+            Self::Selection(action) => action.id == GROUP.id || action.id == UNGROUP.id,
+            _ => false,
+        }
+    }
+}
+
 /// The menu of a collection.
 static COLLECTION: [Entry; 7] = [
     Entry::Title(n_!("Collection")),
@@ -231,5 +252,33 @@ pub(super) fn entries(on: On) -> &'static [Entry] {
         On::Linked(..) => &LINKED,
         On::Layer(..) => &LAYER,
         On::Node(..) => &NODE,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The indices of the entries of `menu` that change the tree.
+    fn structural(menu: &[Entry]) -> Vec<usize> {
+        (0..menu.len())
+            .filter(|&index| menu[index].is_structural())
+            .collect()
+    }
+
+    #[test]
+    fn what_changes_the_tree_is_what_holds_rows_and_the_collections() {
+        // Add Collection, Delete, Delete Hierarchy.
+        assert_eq!(structural(&COLLECTION), [1, 5, 6]);
+        // Move to Collection, Remove from Collections, New Collection, Unparent; deleting an
+        // object is not.
+        assert_eq!(structural(&OBJECT), [10, 11, 12, 14]);
+        // Group, Ungroup, Release, Reset to Automatic; blending and clipping are settings.
+        assert_eq!(structural(&LAYER), [4, 5, 8, 10]);
+        assert_eq!(structural(&PROJECT), [1]);
+        assert_eq!(structural(&BACKGROUND), [1]);
+        for menu in [&PAGE[..], &LINKED, &NODE] {
+            assert_eq!(structural(menu), []);
+        }
     }
 }

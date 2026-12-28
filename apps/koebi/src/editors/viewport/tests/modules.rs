@@ -167,3 +167,66 @@ fn the_status_bar_leaves_out_the_keys_of_what_the_module_does_not_offer() {
     assert!(is_offered(tools::shape::SHAPE_TOOL.action(), none));
     assert!(is_offered(&super::super::sidebar::TOGGLE_SIDEBAR, none));
 }
+
+#[test]
+fn the_padlocks_a_module_keeps_are_read_only_and_what_they_lock_holds() {
+    use koebi_doc::transforms::{self, Locks};
+
+    use super::sidebar::{item_tab, padlocks};
+    let (mut harness, rectangle) = item_tab();
+    harness.capabilities = Capabilities {
+        pinned_locks: Locks {
+            location: false,
+            rotation: true,
+            scale: true,
+        },
+        ..Capabilities::CORE
+    };
+    harness.frame();
+    let locks =
+        |harness: &Harness| transforms::locks(harness.session.document().graph(), rectangle);
+    // The rotation's padlock, the module's, does not toggle: no step.
+    let steps = harness.session.document().undo_labels().count();
+    let [location, rotation, _] = padlocks(&harness).map(|padlock| padlock.center());
+    click_at(&mut harness, rotation, MouseButton::Left);
+    harness.frame();
+    assert_eq!(locks(&harness), Locks::default());
+    assert_eq!(harness.session.document().undo_labels().count(), steps);
+    // The location's, the person's, still does.
+    click_at(&mut harness, location, MouseButton::Left);
+    harness.frame();
+    let location_only = Locks {
+        location: true,
+        ..Locks::default()
+    };
+    assert_eq!(locks(&harness), location_only);
+    assert_eq!(harness.session.document().undo_labels().count(), steps + 1);
+    // What the module locks holds against R.
+    let rotation_too = Locks {
+        rotation: true,
+        ..location_only
+    };
+    harness
+        .session
+        .run("Lock", |document| {
+            koebi_doc::ops::set_locks(document, rectangle, rotation_too)
+        })
+        .unwrap();
+    let before = super::local_of(&harness, rectangle).rotation;
+    harness.move_to(harness.area().min + Vec2::splat(120.0));
+    harness.frame();
+    harness.press(Key::R);
+    harness.frame();
+    harness.input.typed("90");
+    harness.frame();
+    harness.press(Key::Enter);
+    harness.frame();
+    assert!(harness.view.last.is_some(), "the turn ran");
+    assert_eq!(super::local_of(&harness, rectangle).rotation, before);
+    // Kept by the person, the rotation's padlock unlocks it.
+    harness.capabilities = Capabilities::CORE;
+    harness.frame();
+    click_at(&mut harness, rotation, MouseButton::Left);
+    harness.frame();
+    assert_eq!(locks(&harness), location_only);
+}

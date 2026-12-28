@@ -2570,6 +2570,10 @@ msgid "Rotate"
 msgstr "Pivoter"
 
 #: apps/koebi/src/editors/placement.rs
+msgid "The document's module keeps this lock"
+msgstr "Le module du document fixe ce verrou"
+
+#: apps/koebi/src/editors/placement.rs
 msgid "Lock Location"
 msgstr "Verrouiller la position"
 

@@ -29,6 +29,10 @@ pub(super) fn choose(
     entry: Entry,
     index: Option<usize>,
 ) -> Option<Chosen> {
+    // The tree the document's module keeps stays, whatever the menu showed.
+    if capabilities.is_outliner_tree_locked && entry.is_structural() {
+        return None;
+    }
     match (entry, index, on) {
         (Entry::AddCollection, None, _) => {
             let parent = match on {

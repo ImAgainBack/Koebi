@@ -47,7 +47,7 @@ fn driven_fields(harness: &Harness) -> [Rect; 7] {
 }
 
 /// The Item tab's padlocks as the open sidebar lays them out: location, rotation, scale.
-fn padlocks(harness: &Harness) -> [Rect; 3] {
+pub(super) fn padlocks(harness: &Harness) -> [Rect; 3] {
     laid_out(harness, false).1
 }
 
@@ -79,7 +79,7 @@ fn laid_out(harness: &Harness, is_location_driven: bool) -> ([Rect; 7], [Rect; 3
 }
 
 /// A viewport over a rectangle at (100, 80), selected, the sidebar open on its Item tab.
-fn item_tab() -> (Harness, NodeId) {
+pub(super) fn item_tab() -> (Harness, NodeId) {
     let (mut harness, rectangle) = with_a_selected_rectangle();
     toggle(&mut harness);
     assert_eq!(harness.view.sidebar.stage(), SidebarStage::Open);

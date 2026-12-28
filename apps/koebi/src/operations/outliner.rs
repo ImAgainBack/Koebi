@@ -3,7 +3,8 @@
 //! - **Delete** (X, Delete): the selected objects, with what only they use, and the selected
 //!   collections, in one step. The collections and objects inside a collection deleted move
 //!   up to its parent; at the top, its objects stay in the document (Blender's *Delete*, not
-//!   *Delete Hierarchy*, which its context menu offers).
+//!   *Delete Hierarchy*, which its context menu offers). Not offered while the document's
+//!   module keeps the tree ([`is_offered`]): the menus still delete objects.
 
 use koebi_core::input::Key;
 use koebi_doc::Session;
@@ -13,6 +14,7 @@ use koebi_input::{ActionDef, ActionKind, Hint, Shortcut};
 
 use super::{Operation, Outcome};
 use crate::editors::outliner::OUTLINER;
+use crate::modules::Capabilities;
 
 /// Deletes the selected objects and collections.
 pub(crate) static DELETE: ActionDef = ActionDef {
@@ -78,6 +80,12 @@ impl Operation for Delete {
             }
         }
     }
+}
+
+/// Whether the Outliner offers `action` in a document whose module offers `capabilities`: its
+/// Delete key, which deletes collections too, is not offered while the module keeps the tree.
+pub(crate) fn is_offered(action: &ActionDef, capabilities: Capabilities) -> bool {
+    action.id != DELETE.id || !capabilities.is_outliner_tree_locked
 }
 
 /// The Outliner's operations.

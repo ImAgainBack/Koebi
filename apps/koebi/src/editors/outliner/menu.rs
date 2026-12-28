@@ -26,7 +26,9 @@
 //! of them ([`act`]). Each choice is one undo step, but an operation of the selection on an
 //! object right-clicked that is not selected: it selects the object alone first, a step of its
 //! own, as a click would. A new collection's name is typed at once. What cannot run now is
-//! dimmed. Each kind of menu opens over the item it chose last, never over another kind's.
+//! dimmed, and so is what would change the tree while the document's module keeps it
+//! ([`Entry::is_structural`]). Each kind of menu opens over the item it chose last, never over
+//! another kind's.
 
 mod act;
 mod entries;
@@ -249,6 +251,8 @@ struct Parts<'a> {
     free: bool,
     /// Whether the rows list collections: one added shows.
     listing: bool,
+    /// Whether the document's module keeps the structure: what changes it is dimmed.
+    is_locked: bool,
     tags: &'a [MenuItem<'a>],
     define: &'a [MenuItem<'a>],
     sizes: &'a [MenuItem<'a>],
@@ -257,8 +261,19 @@ struct Parts<'a> {
 }
 
 impl<'a> Parts<'a> {
-    /// The item of `entry`, dimmed when it cannot run now.
+    /// The item of `entry`, dimmed when it cannot run now, or when it changes the structure the
+    /// document's module keeps.
     fn item(&self, entry: Entry) -> MenuItem<'a> {
+        let item = self.runnable(entry);
+        if self.is_locked && entry.is_structural() {
+            item.enabled(false)
+        } else {
+            item
+        }
+    }
+
+    /// The item of `entry`, dimmed when it cannot run now.
+    fn runnable(&self, entry: Entry) -> MenuItem<'a> {
         let (session, free) = (self.session, self.free);
         let object = match self.on {
             On::Object(object, _) | On::Layer(object, _) => Some(object),
@@ -435,6 +450,7 @@ pub(super) fn show(
             on,
             free: session.owner().is_none(),
             listing,
+            is_locked: capabilities.is_outliner_tree_locked,
             tags: &tags,
             define: &define,
             sizes: &sizes,
