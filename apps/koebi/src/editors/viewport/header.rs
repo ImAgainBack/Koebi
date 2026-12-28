@@ -44,6 +44,7 @@ use super::rulers::Units;
 use super::snap_pie::{Around, Snap};
 use crate::document::DocumentState;
 use crate::editors::lengths::Lengths;
+use crate::modules::Capabilities;
 use crate::operations::edit::element_mode;
 pub(super) use paint::Chip;
 use paint::{ChipStyle, Paint};
@@ -257,6 +258,8 @@ pub(crate) struct Edited<'a> {
     pub(crate) design: &'a DesignSystem,
     /// The window, where menus open.
     pub(crate) window: Rect,
+    /// What the document's module offers: the modes the dropdown lists.
+    pub(crate) capabilities: Capabilities,
 }
 
 /// Draws the header of `view` in `bar` and applies what is chosen.
@@ -272,6 +275,7 @@ pub(crate) fn show(
         document,
         design,
         window,
+        capabilities,
     } = edited;
     let style = HeaderStyle::resolve(design);
     let side = bar.rect().height();
@@ -280,8 +284,13 @@ pub(crate) fn show(
     let spacer = (style.gap - 2.0 * bar_gap).max(0.0);
     let overlays = bar.right(side);
     let mode = document.session_mut().mode();
-    view.header.rects.mode =
-        mode_dropdown(ui, id.with(1), view, bar, document.session_mut(), window);
+    view.header.rects.mode = mode_dropdown(
+        ui,
+        id.with(1),
+        (view, bar),
+        (document.session_mut(), capabilities),
+        window,
+    );
     view.header.rects.elements = if mode == Mode::Edit {
         bar.left(spacer);
         element_modes(ui, id.with(7), bar, document.session_mut())
@@ -333,30 +342,41 @@ pub(crate) fn show(
     overlays_menu(ui, id.with(100), view, overlays, document, window);
 }
 
-/// The mode dropdown, from the left of `bar`; its rectangle.
+/// The mode dropdown, from the left of `bar`, listing the modes the document's module offers
+/// (`capabilities`); its rectangle.
 fn mode_dropdown(
     ui: &mut Ui<'_>,
     id: WidgetId,
-    view: &mut View,
-    bar: &mut BarLayout,
-    session: &mut Session,
+    (view, bar): (&mut View, &mut BarLayout),
+    (session, capabilities): (&mut Session, Capabilities),
     window: Rect,
 ) -> Rect {
     let mode = session.mode();
     let paths = has_paths(session);
-    let items = MODES.map(|choice| {
-        choice
+    // The offered modes, in their order, moved to the front.
+    let mut offered = MODES;
+    let mut count = 0;
+    for choice in MODES {
+        if capabilities.offers_mode(choice.value) {
+            offered[count] = choice;
+            count += 1;
+        }
+    }
+    let offered = &offered[..count];
+    let mut items = [MenuItem::Separator; MODES.len()];
+    for (item, choice) in items.iter_mut().zip(offered) {
+        *item = choice
             .item(mode)
-            .enabled(choice.value != Mode::Edit || paths || mode == Mode::Edit)
-    });
+            .enabled(choice.value != Mode::Edit || paths || mode == Mode::Edit);
+    }
     let current = chosen(&MODES, mode);
-    let dropdown = Dropdown::new(id, &mut view.header.mode, &items)
+    let dropdown = Dropdown::new(id, &mut view.header.mode, &items[..count])
         .leading_icon(current.icon)
         .label(tr(current.label));
     let width = dropdown.size(ui).x;
     let rect = bar.left(width);
     if let Some(choice) = dropdown.show(ui, rect, window)
-        && let Some(choice) = MODES.get(choice.index())
+        && let Some(choice) = offered.get(choice.index())
     {
         // Refused while a gesture runs: the mode stays.
         let _ = session.set_mode(choice.value);

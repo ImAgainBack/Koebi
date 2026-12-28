@@ -181,6 +181,8 @@ A Viewport's canvas answers the pointer through the tool in use (`apps/koebi/src
   objects take, or a curve, stroked and not filled: Bézier, Bézier Circle, NURBS Path, NURBS
   Circle, Poly Line. Each is 160 × 160 px, selected alone, one step. *Free*, last of each
   group, adds nothing: it chooses the Shape tool's or the Curve tool's Free variant, to draw.
+  A document's module may leave these items out, or a tool with its *Free* (ADR 0033): Shift+A
+  then opens nothing, and the modes and tools it leaves out are not offered either.
 - **The canvas's context menu** (the right button, `editors/viewport/context.rs`) follows the
   mode and the selection: in Object mode the *Object* menu when something is selected (*Add ▸*,
   *Select All*, *Deselect All*, *Invert Selection*, *Select Grouped ▸*, *Cut*, *Copy*, *Paste*,
@@ -684,6 +686,9 @@ Each name lies above its page's top left corner (`editors/viewport/pages.rs`):
 Names take the presses over them: the tools, the transforms, the 2D cursor, the snap pie and
 the canvas's context menu leave them alone (`tools::Blocked`). Fit Document and the first
 frame show every page with room for the names above them; Reset View shows the active page.
+
+A document whose module manages its pages (Typographie's em square, ADR 0033) shows their
+frames without names, so nothing above them offers itself, and framing leaves no room for them.
 
 ## Wrapped drags
 

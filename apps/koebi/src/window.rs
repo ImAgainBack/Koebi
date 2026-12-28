@@ -13,6 +13,7 @@ use koebi_i18n::tr;
 use std::time::{Duration, Instant};
 
 use koebi_core::{Rect, Vec2};
+use koebi_input::ActionDef;
 use koebi_platform::{AppContext, Event, GesturePhase, Window, WindowEvent, WindowId};
 use koebi_render::Scene;
 use koebi_ui::{Dialog, Input, Ui, UiState, WidgetId, WorkspaceView};
@@ -22,7 +23,7 @@ use crate::actions;
 use crate::canvas::CanvasViews;
 use crate::chrome::{AppChrome, AppCommand, WindowView};
 use crate::editors::presets::WorkspaceLayout;
-use crate::editors::{EditorKind, Editors, Host, picking};
+use crate::editors::{EditorKind, Editors, Host, picking, viewport};
 use crate::files;
 use crate::frame_times::FrameTimes;
 use crate::gpu::WindowGpu;
@@ -293,7 +294,9 @@ impl AppWindow {
         // The shortcuts where the pointer is, from the zones of the last frame.
         let entries = {
             koebi_core::profile_scope!("ui.status.refresh");
-            status.refresh(state, input.pointer(), keymap)
+            let capabilities = shown.document.capabilities();
+            let offered = |action: &ActionDef| viewport::is_offered(action, capabilities);
+            status.refresh(state, input.pointer(), keymap, &offered)
         };
         state.set_window(area);
         let mut ui = Ui::new(scene, styles, input, state);

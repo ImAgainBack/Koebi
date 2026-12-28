@@ -188,19 +188,20 @@ impl DocumentState {
         modules::find(&self.meta.module)
     }
 
-    /// What its module pins, while the document holds the module's value: a file holding
-    /// another (written by another version, say) can be brought back to it. Nothing for the
-    /// Classic mode.
+    /// What its module keeps, turns off or pins: a pin holds while the document holds the
+    /// module's value, so that a file holding another (written by another version, say) can be
+    /// brought back to it. Every feature, nothing pinned, for the Classic mode.
     pub(crate) fn capabilities(&self) -> Capabilities {
         let Some(module) = self.module() else {
             return Capabilities::CORE;
         };
-        let (pinned, start) = (module.capabilities(), module.new_document());
+        let (capabilities, start) = (module.capabilities(), module.new_document());
         let setup = self.session.document().setup();
         Capabilities {
-            is_unit_pinned: pinned.is_unit_pinned && setup.units == start.units,
-            is_color_mode_pinned: pinned.is_color_mode_pinned
+            is_unit_pinned: capabilities.is_unit_pinned && setup.units == start.units,
+            is_color_mode_pinned: capabilities.is_color_mode_pinned
                 && setup.color_mode == start.color_mode,
+            ..capabilities
         }
     }
 

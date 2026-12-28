@@ -53,6 +53,7 @@ use crate::canvas::{CanvasViews, Picked};
 use crate::cursor_2d::{Placing, Turning};
 use crate::elements::{AnchorStyle, Edited, Target};
 use crate::line_marks::{Aimed, LineMarkStyle, Lines, Paste, Slide};
+use crate::modules::Capabilities;
 use crate::snap::{SnapStyle, SnapView, Snapper};
 use crate::transform::Gesture;
 
@@ -297,13 +298,22 @@ pub(crate) fn tools_of(mode: Mode) -> impl Iterator<Item = &'static dyn Tool> {
         .filter(move |tool| tool.modes().contains(&mode))
 }
 
-/// The tool in use in `mode`: the last one chosen, or the mode's first.
-pub(crate) fn current(session: &Session) -> Option<&'static dyn Tool> {
+/// The tools of `mode` the document's module offers (`capabilities`), in palette order.
+pub(crate) fn offered(
+    mode: Mode,
+    capabilities: Capabilities,
+) -> impl Iterator<Item = &'static dyn Tool> {
+    tools_of(mode).filter(move |tool| capabilities.offers_tool(tool.id()))
+}
+
+/// The tool in use in the session's mode among those offered (`capabilities`): the last one
+/// chosen, or the mode's first.
+pub(crate) fn current(session: &Session, capabilities: Capabilities) -> Option<&'static dyn Tool> {
     let mode = session.mode();
     let last = session.context().tools.last(mode);
-    tools_of(mode)
+    offered(mode, capabilities)
         .find(|tool| Some(tool.id()) == last)
-        .or_else(|| tools_of(mode).next())
+        .or_else(|| offered(mode, capabilities).next())
 }
 
 /// Makes `tool` the one in use in the session's mode.
@@ -406,10 +416,19 @@ mod tests {
     fn the_tool_in_use_is_the_last_chosen_or_the_modes_first() {
         let (document, _) = ops::new_document().unwrap();
         let mut session = Session::new(document);
-        let first = current(&session).expect("Object mode has tools");
+        let core = Capabilities::CORE;
+        let first = current(&session, core).expect("Object mode has tools");
         assert_eq!(first.id(), select::SELECT_TOOL.id());
         choose(&mut session, &select::SELECT_TOOL);
         assert_eq!(session.context().tools.last(Mode::Object), Some("select"));
+        // A tool the document's module leaves out is never the one in use: the first offered.
+        choose(&mut session, &shape::SHAPE_TOOL);
+        let without = Capabilities {
+            hidden_tools: &["shape", "select"],
+            ..core
+        };
+        assert_eq!(current(&session, without).map(Tool::id), Some("cursor"));
+        assert_eq!(current(&session, core).map(Tool::id), Some("shape"));
         // Every tool of a mode lists that mode, and ids are unique.
         for (index, tool) in TOOLS.iter().enumerate() {
             assert!(!tool.modes().is_empty(), "{}", tool.id());

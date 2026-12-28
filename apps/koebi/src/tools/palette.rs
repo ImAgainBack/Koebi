@@ -14,7 +14,8 @@ use koebi_i18n::tr;
 use koebi_tokens::{component, semantic};
 use koebi_ui::{Button, MenuItem, MenuState, Placement, Ui, WidgetId};
 
-use super::{Tool, choose, choose_variant, current, option, set_option, tools_of, variant_of};
+use super::{Tool, choose, choose_variant, current, offered, option, set_option, variant_of};
+use crate::modules::Capabilities;
 
 /// How the palette looks.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -64,16 +65,17 @@ impl Palette {
     }
 }
 
-/// The buttons of the tools of `mode` over `area`: each tool and where its button lies.
+/// The buttons of the tools of `mode` offered (`capabilities`) over `area`: each tool and where
+/// its button lies.
 pub(crate) fn buttons(
     area: Rect,
-    mode: Mode,
+    (mode, capabilities): (Mode, Capabilities),
     style: PaletteStyle,
 ) -> impl Iterator<Item = (&'static dyn Tool, Rect)> {
     let min = area.min + Vec2::splat(style.inset);
     let mut top = min.y;
     let mut group = None;
-    tools_of(mode).map(move |tool| {
+    offered(mode, capabilities).map(move |tool| {
         if group.is_some_and(|group| group != tool.group()) {
             top += style.gap;
         }
@@ -84,28 +86,29 @@ pub(crate) fn buttons(
     })
 }
 
-/// Where the palette of the tools of `mode` lies over `area`; empty without tools.
-pub(crate) fn rect(area: Rect, mode: Mode, style: PaletteStyle) -> Rect {
-    buttons(area, mode, style)
+/// Where the palette of the tools of `mode` offered (`capabilities`) lies over `area`; empty
+/// without tools.
+pub(crate) fn rect(area: Rect, shown: (Mode, Capabilities), style: PaletteStyle) -> Rect {
+    buttons(area, shown, style)
         .map(|(_, bounds)| bounds)
         .reduce(|column, bounds| column.union(&bounds))
         .unwrap_or(Rect::ZERO)
 }
 
-/// Draws the palette of the session's mode over `area`; a click chooses a tool, a right click
-/// on a multi-tool lists its variants (within `window`). Returns where it lies, which clicks
-/// on the canvas leave alone.
+/// Draws the palette of the session's mode over `area`, its tools offered (`capabilities`); a
+/// click chooses a tool, a right click on a multi-tool lists its variants (within `window`).
+/// Returns where it lies, which clicks on the canvas leave alone.
 pub(crate) fn show(
     ui: &mut Ui<'_>,
     id: WidgetId,
     (area, window): (Rect, Rect),
-    session: &mut Session,
+    (session, capabilities): (&mut Session, Capabilities),
     palette: &mut Palette,
     style: PaletteStyle,
 ) -> Rect {
     let mode = session.mode();
-    let in_use = current(session).map(Tool::id);
-    for (index, (tool, bounds)) in buttons(area, mode, style).enumerate() {
+    let in_use = current(session, capabilities).map(Tool::id);
+    for (index, (tool, bounds)) in buttons(area, (mode, capabilities), style).enumerate() {
         let button = id.with(index as u64);
         let variant = variant_of(tool, session);
         let response = Button::new(button)
@@ -127,8 +130,14 @@ pub(crate) fn show(
             palette.menu.open_for(bounds, Placement::RIGHT);
         }
     }
-    variants(ui, id.with(u64::MAX), window, session, palette);
-    rect(area, mode, style)
+    variants(
+        ui,
+        id.with(u64::MAX),
+        window,
+        (session, capabilities),
+        palette,
+    );
+    rect(area, (mode, capabilities), style)
 }
 
 /// The menu of a tool's variants and options, while it is open; a choice makes a variant the
@@ -137,13 +146,13 @@ fn variants(
     ui: &mut Ui<'_>,
     id: WidgetId,
     window: Rect,
-    session: &mut Session,
+    (session, capabilities): (&mut Session, Capabilities),
     palette: &mut Palette,
 ) {
     if !palette.menu.is_open() {
         return;
     }
-    let Some(tool) = tools_of(session.mode()).nth(palette.tool) else {
+    let Some(tool) = offered(session.mode(), capabilities).nth(palette.tool) else {
         palette.menu.close();
         return;
     };
@@ -205,7 +214,8 @@ mod tests {
             gap: 6.0,
             mark: Color::WHITE,
         };
-        let laid: Vec<Rect> = buttons(area, Mode::Object, style)
+        let core = |mode| (mode, Capabilities::CORE);
+        let laid: Vec<Rect> = buttons(area, core(Mode::Object), style)
             .map(|(_, bounds)| bounds)
             .collect();
         // Select and the 2D Cursor, then the drawing tools a gap below.
@@ -214,13 +224,22 @@ mod tests {
         assert_eq!(laid[1].min, Vec2::new(28.0, 70.0));
         assert_eq!(laid[2].min, Vec2::new(28.0, 108.0));
         assert_eq!(laid[3].min, Vec2::new(28.0, 140.0));
-        let column = rect(area, Mode::Object, style);
+        let column = rect(area, core(Mode::Object), style);
         assert_eq!(column.min, Vec2::new(28.0, 38.0));
         assert_eq!(column.size(), Vec2::new(32.0, 134.0));
         assert!(area.contains(column.max));
         // Line Mark mode has the Mark tool alone.
-        let marks = rect(area, Mode::LineMark, style);
+        let marks = rect(area, core(Mode::LineMark), style);
         assert_eq!(marks.min, Vec2::new(28.0, 38.0));
         assert_eq!(marks.size(), Vec2::splat(32.0));
+        // A module leaving the 2D Cursor out: Select, then the drawing tools.
+        let without = Capabilities {
+            hidden_tools: &["cursor"],
+            ..Capabilities::CORE
+        };
+        let laid: Vec<&str> = buttons(area, (Mode::Object, without), style)
+            .map(|(tool, _)| tool.id())
+            .collect();
+        assert_eq!(laid, ["select", "shape", "curve"]);
     }
 }

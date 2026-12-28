@@ -3042,6 +3042,11 @@ msgid "Shapes"
 msgstr "シェイプ"
 
 #: apps/koebi/src/editors/viewport/add.rs
+#: apps/koebi/src/settings/icons.rs
+msgid "Curves"
+msgstr "カーブ"
+
+#: apps/koebi/src/editors/viewport/add.rs
 #: apps/koebi/src/tools/curve.rs
 #: apps/koebi/src/tools/shape.rs
 msgid "Free"
@@ -3050,11 +3055,6 @@ msgstr "フリー"
 #: apps/koebi/src/editors/viewport/add.rs
 msgid "Chooses the Shape tool, to draw a shape point by point."
 msgstr "図形ツールを選び、図形を点ごとに描きます。"
-
-#: apps/koebi/src/editors/viewport/add.rs
-#: apps/koebi/src/settings/icons.rs
-msgid "Curves"
-msgstr "カーブ"
 
 #: apps/koebi/src/editors/viewport/add.rs
 msgid "Chooses the Curve tool, to draw a curve by hand."

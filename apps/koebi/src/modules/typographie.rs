@@ -6,7 +6,7 @@ use koebi_geom::Vector;
 use koebi_i18n::n_;
 use koebi_workspace::Orientation;
 
-use super::{Module, ModuleInfo, Start};
+use super::{Capabilities, Module, ModuleInfo, Start};
 use crate::editors::EditorKind;
 use crate::editors::presets::{Split, WorkspaceLayout, split};
 
@@ -39,6 +39,14 @@ const SPLITS: [Split; 3] = [
 impl Module for Typographie {
     fn info(&self) -> &'static ModuleInfo {
         &INFO
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        // A glyph is drawn in its one em square.
+        Capabilities {
+            has_pages: false,
+            ..Capabilities::CORE
+        }
     }
 
     fn workspace(&self) -> WorkspaceLayout {

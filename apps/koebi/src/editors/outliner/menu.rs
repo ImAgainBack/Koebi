@@ -44,6 +44,7 @@ use super::{Style, View};
 use crate::document::PAGE_SIZES as SIZES;
 use crate::editors::blend_modes::{BLEND, BLENDS};
 use crate::editors::viewport::Chosen;
+use crate::modules::Capabilities;
 use crate::operations::polls;
 use entries::{
     Entry, HELD, KINDS, LINKED_DATA, MAKE_SINGLE, MOST, On, RELEASE, SELECT_LINKED,
@@ -96,8 +97,9 @@ impl ContextMenu {
     }
 
     /// Opens the menu `press` asks for, over what `rows` show there: in Layers mode, none
-    /// over the empty space.
-    pub(super) fn open(&mut self, press: ListContextMenu, rows: &Rows) {
+    /// over the empty space; none over a page when the document's module manages its pages
+    /// (`capabilities`).
+    pub(super) fn open(&mut self, press: ListContextMenu, rows: &Rows, capabilities: Capabilities) {
         let layers = rows.layout() == Layout::Layers;
         let index = press.row.and_then(|key| rows.index_of(key));
         let on = match index.and_then(|index| Some((index, rows.rows().get(index)?))) {
@@ -128,6 +130,7 @@ impl ContextMenu {
                     On::Object(object, within)
                 }
                 Target::Linked { instance, source } => On::Linked(instance, source),
+                Target::Page(_) if !capabilities.has_pages => return,
                 Target::Page(page) => On::Page(page, row.key),
                 Target::Layer(node) => On::Node(node, row.key),
             },
@@ -344,13 +347,13 @@ impl<'a> Parts<'a> {
 }
 
 /// Shows the menu while it is open, kept inside `window`, and carries out its choice for
-/// `editor`. Returns what the window carries out: an operation chosen, which runs as its key's
-/// would; the preview zone chosen.
+/// `editor`, as the document's module allows (`capabilities`). Returns what the window carries
+/// out: an operation chosen, which runs as its key's would; the preview zone chosen.
 pub(super) fn show(
     ui: &mut Ui<'_>,
     id: WidgetId,
     view: &mut View,
-    session: &mut Session,
+    (session, capabilities): (&mut Session, Capabilities),
     editor: EditorId,
     style: &Style,
     window: Rect,
@@ -449,7 +452,7 @@ pub(super) fn show(
         [entry, index, ..] => (entries.get(entry).copied()?, Some(index)),
         [] => return None,
     };
-    act::choose(view, session, editor, on, entry, index)
+    act::choose(view, (session, capabilities), editor, on, entry, index)
 }
 
 /// The id of the menu, beside the list's.

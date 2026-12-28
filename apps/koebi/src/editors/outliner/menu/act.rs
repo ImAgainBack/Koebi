@@ -14,15 +14,16 @@ use super::{Entry, On, TAGS, collections, is_group, objects, page_of};
 use crate::document::PAGE_SIZES as SIZES;
 use crate::editors::blend_modes::BLENDS;
 use crate::editors::viewport::Chosen;
+use crate::modules::Capabilities;
 
 /// *Define Preview*'s *Whole Page*; *Zone…* is drawn in a viewport.
 const WHOLE_PAGE: usize = 0;
 
-/// Carries out `entry` of the menu opened over `on`, or its item `index`, for `editor`.
-/// Returns what the window carries out.
+/// Carries out `entry` of the menu opened over `on`, or its item `index`, for `editor`, as the
+/// document's module allows (`capabilities`). Returns what the window carries out.
 pub(super) fn choose(
     view: &mut View,
-    session: &mut Session,
+    (session, capabilities): (&mut Session, Capabilities),
     editor: EditorId,
     on: On,
     entry: Entry,
@@ -41,7 +42,7 @@ pub(super) fn choose(
             None,
             On::Collection(_, key) | On::Page(_, key) | On::Layer(_, key) | On::Node(_, key),
         ) => {
-            edit::start_renaming(view, key);
+            edit::start_renaming(view, key, capabilities);
         }
         (Entry::IconColor, Some(index), On::Collection(collection, _)) => {
             let &(tag, _) = TAGS.get(index)?;

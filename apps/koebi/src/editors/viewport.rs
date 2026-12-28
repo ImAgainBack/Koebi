@@ -37,7 +37,9 @@ use koebi_input::{
 };
 use koebi_render::{DotGrid, ImagePrimitive, RectPrimitive};
 use koebi_tokens::component;
-use koebi_ui::{BarLayout, CursorGlyph, MenuState, PieItem, PieState, PointerButton, Ui, WidgetId};
+use koebi_ui::{
+    BarLayout, CursorGlyph, MenuItem, MenuState, PieItem, PieState, PointerButton, Ui, WidgetId,
+};
 use koebi_workspace::EditorId;
 
 use crate::canvas::CanvasViews;
@@ -45,6 +47,7 @@ use crate::editors::lengths::Lengths;
 use crate::editors::picking::{self, Picking};
 use crate::elements::{AnchorStyle, Edited};
 use crate::line_marks::{LineMarkStyle, Lines};
+use crate::modules::Capabilities;
 use crate::selection::Mark;
 use crate::tools::palette::{self, Palette, PaletteStyle};
 use crate::tools::{self, Blocked, CanvasInput, Tool, ToolMemory, ToolStyle};
@@ -738,6 +741,24 @@ pub(crate) fn top_bar(
     header::show(ui, id, view, bar, edited);
 }
 
+/// Whether a viewport offers `action` in a document whose module offers `capabilities`: the
+/// toggles of the modes it leaves out, the Add menu without anything to add and the keys of the
+/// tools it leaves out are not offered, so the status bar does not show them.
+pub(crate) fn is_offered(action: &ActionDef, capabilities: Capabilities) -> bool {
+    if action.id == TOGGLE_EDIT_MODE.id {
+        capabilities.offers_mode(Mode::Edit)
+    } else if action.id == TOGGLE_LINE_MARK_MODE.id {
+        capabilities.offers_mode(Mode::LineMark)
+    } else if action.id == add::ADD.id {
+        !add::AddMenu::offered(capabilities).is_empty()
+    } else {
+        tools::TOOLS
+            .iter()
+            .find(|tool| tool.action().id == action.id)
+            .is_none_or(|tool| capabilities.offers_tool(tool.id()))
+    }
+}
+
 /// What a viewport shows besides its own state: the document's pages, and the window's views.
 pub(crate) struct Shown<'a> {
     /// The viewport.
@@ -761,6 +782,8 @@ pub(crate) struct Shown<'a> {
     pub(crate) views: &'a mut CanvasViews,
     /// The eyedropper's session: while it lasts, the canvas picks for it, and its tools rest.
     pub(crate) picking: &'a mut Picking,
+    /// What the document's module offers: its modes, tools, Add menu and pages.
+    pub(crate) capabilities: Capabilities,
 }
 
 /// What a viewport's menus chose, for the window to carry out after its frame.
@@ -794,9 +817,17 @@ pub(crate) fn show(
         view.framed = false;
         view.navigation.stop();
     }
+    // The room above the pages for their names, which a module managing its pages leaves out.
+    let room = if shown.capabilities.has_pages {
+        style.pages.room()
+    } else {
+        0.0
+    };
+    // What the Add menu offers.
+    let adding = add::AddMenu::offered(shown.capabilities);
     if !view.framed
-        && let Some(camera) = all_pages(shown.pages)
-            .and_then(|pages| View::fitted_pages(area, pages, style.pages.room()))
+        && let Some(camera) =
+            all_pages(shown.pages).and_then(|pages| View::fitted_pages(area, pages, room))
     {
         view.camera = camera;
         view.framed = true;
@@ -821,11 +852,11 @@ pub(crate) fn show(
         }
         // Tab: Edit mode over the selected paths, or back to Object mode.
         if ui.triggered(&TOGGLE_EDIT_MODE) {
-            toggle_edit_mode(shown.session);
+            toggle_edit_mode(shown.session, shown.capabilities);
         }
         // Shift+Tab: Line Mark mode, or back to Object mode.
         if ui.triggered(&TOGGLE_LINE_MARK_MODE) {
-            toggle_line_mark_mode(shown.session);
+            toggle_line_mark_mode(shown.session, shown.capabilities);
         }
         // The canvas, where the mode's keys apply, and inside them the tool's.
         let mode = shown.session.mode();
@@ -833,13 +864,13 @@ pub(crate) fn show(
         view.lines
             .refresh(shown.session, shown.generation, shown.pages);
         // A tool's shortcut, over the canvas in its mode, makes it the tool in use.
-        for candidate in tools::tools_of(mode) {
+        for candidate in tools::offered(mode, shown.capabilities) {
             if ui.triggered(candidate.action()) {
                 tools::choose(shown.session, candidate);
             }
         }
-        let current = tools::current(shown.session);
-        let palette_rect = palette::rect(area, mode, style.palette);
+        let current = tools::current(shown.session, shown.capabilities);
+        let palette_rect = palette::rect(area, (mode, shown.capabilities), style.palette);
         ui.zone(area, mode_context(mode), |ui| {
             // Everything over the canvas lies in the tool's zone, so that its keys apply there:
             // its input, the canvas, what it draws over the canvas, the palette.
@@ -887,7 +918,7 @@ pub(crate) fn show(
                     let end = modal.update(ui, shown.session, area, maps, snap_view);
                     ended(view, end, shown.session);
                 } else {
-                    let framed = (shown.page, all_pages(shown.pages));
+                    let framed = (shown.page, all_pages(shown.pages), room);
                     handle_input(ui, rect, area, view, &style, framed);
                     // The eyedropper's session leaves the canvas to navigation and its clicks.
                     if !is_picking {
@@ -895,6 +926,7 @@ pub(crate) fn show(
                         // Shift+A opens the Add menu where the pointer is.
                         let blocked = over_canvas(palette_rect, &view.pages, &view.sidebar);
                         if !held
+                            && !adding.is_empty()
                             && ui.triggered(&add::ADD)
                             && let Some(pointer) = ui
                                 .pointer()
@@ -997,7 +1029,7 @@ pub(crate) fn show(
                         ui,
                         id.with(1),
                         (area, shown.window),
-                        shown.session,
+                        (shown.session, shown.capabilities),
                         &mut view.palette,
                         style.palette,
                     );
@@ -1029,11 +1061,15 @@ pub(crate) fn show(
             }
         }
         // The Add menu, once Shift+A opened it.
-        if let Some(choice) = ui.menu(id.with(7), &mut view.adding, &add::items(), shown.window)
-            && let Some(chosen) = add::chosen(choice.index())
-        {
-            let middle = shown.page.map_or(Point::ORIGIN, koebi_geom::Rect::center);
-            add::pick(shown.session, chosen, middle);
+        if view.adding.is_open() {
+            let mut items = [MenuItem::Separator; add::ITEMS];
+            let items = adding.items(&mut items);
+            if let Some(choice) = ui.menu(id.with(7), &mut view.adding, items, shown.window)
+                && let Some(chosen) = adding.chosen(choice.index())
+            {
+                let middle = shown.page.map_or(Point::ORIGIN, koebi_geom::Rect::center);
+                add::pick(shown.session, chosen, middle);
+            }
         }
         if chosen.is_none() {
             let blocked = over_canvas(palette_rect, &view.pages, &view.sidebar);
@@ -1375,26 +1411,32 @@ fn free_pointer(ui: &Ui<'_>, area: Rect, blocked: Blocked<'_>) -> Option<Vec2> {
 }
 
 /// Shift+Tab: Line Mark mode, where every stroked line shows its marks; Object mode from Line
-/// Mark mode. Refused, the mode staying, while a gesture is in progress.
-fn toggle_line_mark_mode(session: &mut Session) {
+/// Mark mode. Nothing when the document's module leaves Line Mark mode out (`capabilities`);
+/// refused, the mode staying, while a gesture is in progress.
+fn toggle_line_mark_mode(session: &mut Session, capabilities: Capabilities) {
     let mode = match session.mode() {
         Mode::LineMark => Mode::Object,
         Mode::Object | Mode::Edit => Mode::LineMark,
     };
+    if !capabilities.offers_mode(mode) {
+        return;
+    }
     if session.set_mode(mode).is_err() {
         koebi_core::debug!("the mode waits for a gesture to end");
     }
 }
 
-/// Tab: Edit mode when a selected path can be edited, Object mode from Edit mode. Refused, the
-/// mode staying, while a gesture is in progress.
-fn toggle_edit_mode(session: &mut Session) {
+/// Tab: Edit mode when a selected path can be edited, Object mode from Edit mode. Nothing when
+/// the document's module leaves Edit mode out (`capabilities`); refused, the mode staying, while
+/// a gesture is in progress.
+fn toggle_edit_mode(session: &mut Session, capabilities: Capabilities) {
     let mode = match session.mode() {
         Mode::Edit => Mode::Object,
         Mode::Object | Mode::LineMark
-            if koebi_doc::ops::edited_paths(session.document())
-                .next()
-                .is_some() =>
+            if capabilities.offers_mode(Mode::Edit)
+                && koebi_doc::ops::edited_paths(session.document())
+                    .next()
+                    .is_some() =>
         {
             Mode::Edit
         }
@@ -1470,16 +1512,17 @@ fn use_tool(
 }
 
 /// The canvas's navigation and view actions. `framed` holds the active page and the bounds of
-/// all pages, in document units: what Reset View and Fit Document show.
+/// all pages, in document units: what Reset View and Fit Document show, Fit Document with the
+/// room for the names above them.
 fn handle_input(
     ui: &mut Ui<'_>,
     rect: Rect,
     area: Rect,
     view: &mut View,
     style: &Style,
-    framed: (Option<koebi_geom::Rect>, Option<koebi_geom::Rect>),
+    framed: (Option<koebi_geom::Rect>, Option<koebi_geom::Rect>, f32),
 ) {
-    let (page, all) = framed;
+    let (page, all, room) = framed;
     let now = ui.input().time();
     // What the sidebar covers is not the canvas's.
     let covered = view.sidebar.covered();
@@ -1498,7 +1541,7 @@ fn handle_input(
     }
     if (ui.triggered(&FIT_DOCUMENT) || ui.triggered(&FRAME_SELECTED))
         // Without a selection yet, Frame Selected frames the document.
-        && let Some(camera) = all.and_then(|all| View::fitted_pages(area, all, style.pages.room()))
+        && let Some(camera) = all.and_then(|all| View::fitted_pages(area, all, room))
     {
         view.move_to(camera, now);
     }

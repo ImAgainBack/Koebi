@@ -496,6 +496,31 @@ fn a_page_menu_defines_the_preview_renames_resizes_and_clips() {
 }
 
 #[test]
+fn a_page_opens_no_menu_and_keeps_its_name_when_the_module_manages_the_pages() {
+    let sample = sample();
+    let (page, sun) = (ops::pages(&sample.document).next().unwrap(), sample.sun);
+    let mut harness = Harness::new(sample.document);
+    harness.capabilities = crate::modules::Capabilities {
+        has_pages: false,
+        ..crate::modules::Capabilities::CORE
+    };
+    harness.right_click(harness.row(Target::Page(page), 0));
+    assert!(!harness.view.menu.is_open());
+    harness.double_click(harness.row(Target::Page(page), 0));
+    assert_eq!(harness.renaming(), None);
+    // Its objects keep their menus.
+    harness.right_click(harness.row(Target::Object(sun), 0));
+    assert_eq!(harness.view.menu.title(), Some("Object"));
+    harness.input.trigger(&MENU_CLOSE);
+    harness.frame();
+    // The person managing the pages renames it with a double click.
+    harness.capabilities = crate::modules::Capabilities::CORE;
+    harness.double_click(harness.row(Target::Page(page), 0));
+    assert_eq!(harness.renaming(), Some((Target::Page(page), "Page 1")));
+    harness.cancel_rename();
+}
+
+#[test]
 fn nothing_runs_from_a_menu_while_another_editor_holds_a_gesture() {
     let sample = sample();
     let back = sample.back;

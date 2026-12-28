@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::editors::presets::Preset;
+use crate::modules::Module;
 
 const MAIN: Role = Role::Main;
 
@@ -29,8 +30,9 @@ fn roles() -> Vec<(WindowId, Role)> {
 /// Asserts that a main window's frame as [`AppWindow::draw`] builds it, without its native
 /// window, allocates nothing once laid out (CLAUDE.md, *Hot paths*), still or with the
 /// pointer over each part: the bar with the application's menus, every area of `workspace`
-/// with `editors`, the status bar, its module's badge and the badge's tooltip.
-fn assert_steady(mut workspace: Workspace, mut editors: Editors) {
+/// with `editors`, the status bar, its module's badge and the badge's tooltip, over a document
+/// of `module`.
+fn assert_steady(mut workspace: Workspace, mut editors: Editors, module: &dyn Module) {
     use koebi_design::DesignSystem;
     use koebi_input::Keymap;
     use koebi_platform::{ChromeInsets, MaximizeButtonState, WindowState};
@@ -46,8 +48,7 @@ fn assert_steady(mut workspace: Workspace, mut editors: Editors) {
     let labels = ShortcutLabels::read(&keymap);
     let mut view = WorkspaceView::new();
     let mut content = Content::new();
-    // A document of a module: the status bar shows its badge.
-    let module = crate::modules::ALL[0];
+    // A document of a module: the status bar shows its badge, its editors what it offers.
     content
         .document
         .renew(module.new_document(), module.info().id);
@@ -81,7 +82,10 @@ fn assert_steady(mut workspace: Workspace, mut editors: Editors) {
         scene.clear();
         views.begin_frame();
         let styles = styles.update(&design, state.scale_factor());
-        let entries = status.refresh(&state, input.pointer(), &keymap);
+        // The shortcuts the document's module offers, as the window shows them.
+        let capabilities = content.document.capabilities();
+        let offered = |action: &ActionDef| viewport::is_offered(action, capabilities);
+        let entries = status.refresh(&state, input.pointer(), &keymap, &offered);
         state.set_window(area);
         let mut ui = Ui::new(&mut scene, styles, input, &mut state);
         content.messages.collect();
@@ -170,14 +174,14 @@ fn assert_steady(mut workspace: Workspace, mut editors: Editors) {
 #[test]
 fn a_steady_frame_of_the_main_window_allocates_nothing() {
     let (workspace, editors) = crate::editors::default_workspace();
-    assert_steady(workspace, editors);
+    assert_steady(workspace, editors, crate::modules::ALL[0]);
 }
 
 #[test]
 fn a_steady_frame_of_every_preset_allocates_nothing() {
     for preset in Preset::ALL {
         let (workspace, editors) = preset.layout().build();
-        assert_steady(workspace, editors);
+        assert_steady(workspace, editors, crate::modules::ALL[0]);
     }
 }
 
@@ -185,7 +189,7 @@ fn a_steady_frame_of_every_preset_allocates_nothing() {
 fn a_steady_frame_of_every_module_s_workspace_allocates_nothing() {
     for module in crate::modules::ALL {
         let (workspace, editors) = module.workspace().build();
-        assert_steady(workspace, editors);
+        assert_steady(workspace, editors, module);
     }
 }
 

@@ -130,6 +130,7 @@ impl EditorHost for Host<'_> {
                 content.picking.target(ui.window_rect(rect));
                 let generation = content.document.generation();
                 let created = content.document.created();
+                let capabilities = content.document.capabilities();
                 let session = match shown {
                     // The pages the viewport synced with shows, as the window evaluates them.
                     Some(shown) => {
@@ -156,6 +157,7 @@ impl EditorHost for Host<'_> {
                     window: self.window,
                     previews: &mut self.views.previews,
                     picking: &mut content.picking,
+                    capabilities,
                 };
                 let outliner = &mut entry.outliner;
                 match outliner::show(ui, id, rect, outliner, shown, &mut content.items) {
@@ -182,10 +184,11 @@ impl EditorHost for Host<'_> {
                 // The eyedropper's session picks on its canvas.
                 content.picking.target(ui.window_rect(rect));
                 let before = entry.viewport.shown();
-                let (page, generation, zone) = (
+                let (page, generation, zone, capabilities) = (
                     content.document.page(),
                     content.document.generation(),
                     content.document.zone(),
+                    content.document.capabilities(),
                 );
                 let (session, pages, marks) = content.document.editing();
                 let shown = viewport::Shown {
@@ -199,6 +202,7 @@ impl EditorHost for Host<'_> {
                     window: self.window,
                     views: self.views,
                     picking: &mut content.picking,
+                    capabilities,
                 };
                 match viewport::show(ui, id, rect, self.design, &mut entry.viewport, shown) {
                     Some(viewport::Chosen::Zone(zone)) => content.document.set_zone(zone),
@@ -303,6 +307,7 @@ impl EditorHost for Host<'_> {
             EditorKind::Viewport => {
                 let edited = viewport::header::Edited {
                     editor,
+                    capabilities: self.content.document.capabilities(),
                     document: &mut self.content.document,
                     design: self.design,
                     window: self.window,

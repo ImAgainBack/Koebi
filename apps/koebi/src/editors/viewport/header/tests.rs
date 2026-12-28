@@ -18,6 +18,7 @@ use koebi_workspace::EditorId;
 use super::super::{Units, View, top_bar};
 use super::{Edited, Rects, owner};
 use crate::document::DocumentState;
+use crate::modules::Capabilities;
 
 /// The viewport.
 fn editor() -> EditorId {
@@ -38,6 +39,8 @@ struct Harness {
     squares: [NodeId; 2],
     /// A curve, which Edit mode edits.
     curve: NodeId,
+    /// What the document's module offers: the core's unless a test says otherwise.
+    capabilities: Capabilities,
 }
 
 impl Harness {
@@ -79,6 +82,7 @@ impl Harness {
             window: Rect::from_origin_size(Vec2::ZERO, size),
             squares,
             curve,
+            capabilities: Capabilities::CORE,
         };
         harness.frame();
         harness
@@ -130,6 +134,7 @@ impl Harness {
                 document: &mut self.document,
                 design: &self.design,
                 window: self.window,
+                capabilities: self.capabilities,
             };
             top_bar(
                 &mut ui,
@@ -226,6 +231,23 @@ fn the_mode_dropdown_switches_modes_edit_mode_with_a_path_selected() {
     assert_eq!(harness.session().mode(), Mode::Edit);
     harness.frame();
     assert!(harness.rects().fill.width() > 0.0);
+    harness.click(harness.rects().mode.center());
+    harness.choose(0);
+    assert_eq!(harness.session().mode(), Mode::Object);
+}
+
+#[test]
+fn the_mode_dropdown_lists_only_the_modes_the_document_s_module_offers() {
+    let mut harness = Harness::new();
+    harness.capabilities = Capabilities {
+        hidden_modes: &[Mode::Edit],
+        ..Capabilities::CORE
+    };
+    // A curve selected, which Edit mode would edit: Object, then Line Mark.
+    harness.select(&[harness.curve]);
+    harness.click(harness.rects().mode.center());
+    harness.choose(1);
+    assert_eq!(harness.session().mode(), Mode::LineMark);
     harness.click(harness.rects().mode.center());
     harness.choose(0);
     assert_eq!(harness.session().mode(), Mode::Object);

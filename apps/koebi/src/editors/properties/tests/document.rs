@@ -78,6 +78,7 @@ fn what_the_document_s_module_pins_shows_and_does_not_change() {
     harness.capabilities = Capabilities {
         is_unit_pinned: true,
         is_color_mode_pinned: true,
+        ..Capabilities::CORE
     };
     harness.frame();
     let steps = harness.steps();

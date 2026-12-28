@@ -10,6 +10,7 @@ use koebi_workspace::EditorId;
 use super::filter::{Listed, Listing};
 use super::rows::{Row, Rows, Target};
 use super::{View, owner};
+use crate::modules::Capabilities;
 
 /// Selects in `list` the rows of what `selection` holds: every row of a selected object,
 /// collection or mark, listed or not. The active row stays when it is listed and shows what is
@@ -171,14 +172,19 @@ pub(super) fn rename(view: &View, session: &mut Session, key: u64) {
     }
 }
 
-/// Starts renaming row `key` in place: an object's, a collection's, a page's, a layer's.
-pub(super) fn start_renaming(view: &mut View, key: u64) {
+/// Starts renaming row `key` in place: an object's, a collection's, a layer's, a page's when
+/// the document's module lets the person manage its pages (`capabilities`).
+pub(super) fn start_renaming(view: &mut View, key: u64, capabilities: Capabilities) {
     let (list, rows, _) = view.parts();
     if let Some(row) = rows.of(key)
-        && matches!(
-            row.target,
-            Target::Object(_) | Target::Collection(_) | Target::Page(_) | Target::Layer(_)
-        )
+        && match row.target {
+            Target::Object(_) | Target::Collection(_) | Target::Layer(_) => true,
+            Target::Page(_) => capabilities.has_pages,
+            Target::Project
+            | Target::Paint { .. }
+            | Target::Mark { .. }
+            | Target::Linked { .. } => false,
+        }
     {
         list.rename(key, rows.name(row));
     }

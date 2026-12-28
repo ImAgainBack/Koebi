@@ -239,6 +239,8 @@ struct Harness {
     previews: Previews,
     /// The eyedropper's session, as the window's content keeps it.
     picking: Picking,
+    /// What the document's module offers: the core's unless a test says otherwise.
+    capabilities: crate::modules::Capabilities,
 }
 
 fn editor() -> EditorId {
@@ -275,6 +277,7 @@ impl Harness {
             scene: Scene::new(),
             previews: Previews::default(),
             picking: Picking::default(),
+            capabilities: crate::modules::Capabilities::CORE,
         };
         harness.frame();
         harness
@@ -336,6 +339,7 @@ impl Harness {
                 window,
                 previews: &mut self.previews,
                 picking: &mut self.picking,
+                capabilities: self.capabilities,
             };
             chosen = show(
                 &mut ui,
